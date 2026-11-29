@@ -34,6 +34,23 @@ class TestAnalysisRequestContract(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["classification"], "EVITAR")
 
+    def test_confirmed_allergens_reach_agent(self):
+        response = self._post_without_external_services({
+            "request_type": "ocr_analysis",
+            "enable_verifier": False,
+            "confirmed_data": {
+                "tipo_alimento": "solido",
+                "acucares_adicionados_g": 5,
+                "alergicos_contem": "leite",
+            },
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(any(
+            "Alérgenos declarados: leite" in warning
+            for warning in response.json()["warnings"]
+        ))
+
     def test_legacy_text_json_remains_compatible(self):
         response = self._post_without_external_services({
             "request_type": "ocr_analysis",
