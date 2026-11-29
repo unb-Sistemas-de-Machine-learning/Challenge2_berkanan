@@ -238,9 +238,10 @@ def nutritional_agent_node(state: AgentState) -> dict:
     )
 
     limites, fallback_warnings = _load_rotulagem_limits()
-    classificacao_deterministica = _deterministic_nutrition_analysis(
-        dados_produto,
-        limites,
+    classificacao_deterministica = (
+        _deterministic_nutrition_analysis(dados_produto, limites)
+        if has_product_data
+        else {}
     )
     alto_em = classificacao_deterministica.get("alto_em", [])
     inconsistencias = classificacao_deterministica.get("inconsistencias", [])
@@ -312,6 +313,12 @@ def nutritional_agent_node(state: AgentState) -> dict:
             }
         else:
             llm_calls += 1
+            classificacao_prompt = (
+                "Classificação determinística já calculada por código:\n"
+                f"{json.dumps(classificacao_deterministica, ensure_ascii=False)}"
+                if has_product_data
+                else "Classificação determinística não aplicável: pergunta sem dados de produto."
+            )
             prompt = f"""
 Contexto oficial recuperado:
 {contexto}
@@ -319,8 +326,7 @@ Contexto oficial recuperado:
 Dados confirmados do produto:
 {json.dumps(dados_produto, ensure_ascii=False)}
 
-Classificação determinística já calculada por código:
-{json.dumps(classificacao_deterministica, ensure_ascii=False)}
+{classificacao_prompt}
 
 Perfil do usuário:
 Diabético: {bool((state.get("user_profile") or {}).get("has_diabetes"))}
