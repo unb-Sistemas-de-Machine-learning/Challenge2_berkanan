@@ -18,6 +18,8 @@ class ConfirmedData(BaseModel):
     categoria_produto: Optional[str] = None
     values_per_100g: Optional[dict[str, float]] = None
     product_name: Optional[str] = None
+    alergicos_contem: Optional[str] = None
+    alergicos_pode_conter: Optional[str] = None
 
 
 class ComparisonNutrient(BaseModel):
