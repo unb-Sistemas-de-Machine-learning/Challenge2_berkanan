@@ -384,6 +384,48 @@ class TestNutritionalAgentDeterministicTone(unittest.TestCase):
         query_knowledge_base.assert_called_once()
         self.assertTrue(result["matched_sources"])
 
+    def test_qa_without_product_prompt_omits_confirmar_tipo(self):
+        prompts = []
+        model = SimpleNamespace(
+            models=SimpleNamespace(
+                generate_content=lambda **kwargs: (
+                    prompts.append(kwargs["contents"])
+                    or SimpleNamespace(
+                        text=(
+                            '{"draft_response":"Resposta baseada na fonte.",'
+                            '"classification_tone":"INCONCLUSIVO","warnings":[]}'
+                        )
+                    )
+                )
+            )
+        )
+
+        with (
+            patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+            patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
+            patch("nutritional_agent._get_gemini_model", return_value=model),
+            patch(
+                "nutritional_agent.query_knowledge_base",
+                return_value=[
+                    {
+                        "text": "Orientação oficial.",
+                        "source": "guia_alimentar.pdf",
+                        "similarity": 0.9,
+                    }
+                ],
+            ),
+            patch("nutritional_agent.socket.create_connection"),
+        ):
+            nutritional_agent_node({
+                "request_type": "qa",
+                "text_query": "O que recomenda o Guia Alimentar?",
+                "extracted_ocr_data": {},
+                "llm_calls": 0,
+            })
+
+        self.assertEqual(len(prompts), 1)
+        self.assertNotIn("confirmar_tipo", prompts[0])
+
     @patch("nutritional_agent.database.get_limites_rotulagem", return_value=[])
     @patch("nutritional_agent._get_gemini_model", return_value=None)
     @patch(
