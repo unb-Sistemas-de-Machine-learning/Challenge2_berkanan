@@ -258,6 +258,10 @@ async def analyze(request: AnalysisRequest):
             for key, value in (confirmed_data.model_extra or {}).items()
             if isinstance(value, (int, float)) and not isinstance(value, bool)
         })
+        for key in ("alergicos_contem", "alergicos_pode_conter"):
+            value = getattr(confirmed_data, key)
+            if value is not None:
+                extracted_ocr_data[key] = value
         _apply_nutrient_aliases(extracted_ocr_data)
     elif isinstance(parsed_confirmation, dict):
         extracted_ocr_data = parsed_confirmation
