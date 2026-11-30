@@ -19,6 +19,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -69,16 +70,28 @@ def manifest_status() -> str:
     return "desconhecido"
 
 
-def prompt_versions(prompts_dir: Path = PROMPTS_DIR) -> dict[str, dict[str, str]]:
-    """Lê `prompt_id`, `version` e `status` de cada mlops/prompts/*.yaml (sem depender de PyYAML)."""
-    versions: dict[str, dict[str, str]] = {}
+def _version_key(version: str) -> tuple[int, ...]:
+    """'v1.10' -> (1, 10), para ordenar v1.9 antes de v1.10."""
+    nums = re.findall(r"\d+", version or "")
+    return tuple(int(n) for n in nums) if nums else (0,)
+
+
+def prompt_versions(prompts_dir: Path = PROMPTS_DIR) -> dict[str, list[dict[str, str]]]:
+    """Lê `prompt_id`, `version` e `status` de cada mlops/prompts/*.yaml (sem depender de PyYAML).
+
+    Cada `prompt_id` guarda **todas** as versões presentes (ex.: v1.0 APROVADO e v1.1 PROPOSTO),
+    em ordem numérica de versão, para o run.json não esconder nenhuma.
+    """
+    versions: dict[str, list[dict[str, str]]] = {}
     for path in sorted(prompts_dir.glob("*.yaml")):
         fields: dict[str, str] = {"arquivo": path.name}
         for line in path.read_text(encoding="utf-8").splitlines():
             key, sep, value = line.partition(":")
             if sep and key in ("prompt_id", "version", "status"):
                 fields[key] = value.strip().strip('"')
-        versions[fields.get("prompt_id", path.stem)] = fields
+        versions.setdefault(fields.get("prompt_id", path.stem), []).append(fields)
+    for entries in versions.values():
+        entries.sort(key=lambda f: _version_key(f.get("version", "")))
     return versions
 
 
@@ -93,13 +106,21 @@ def expected_min_llm_calls(request_type: str, config: str) -> int:
 
 
 def count_missing_llm(records: list[dict]) -> int:
-    """Respostas que vieram com menos chamadas ao LLM do que o esperado (ex.: chave ausente)."""
+    """Respostas que vieram com menos chamadas ao LLM do que o esperado (ex.: chave ausente).
+
+    Uma pergunta sem fontes recuperadas é recusada por código ("não há evidência suficiente"),
+    sem LLM, de propósito: essa recusa não conta como chamada faltando. Erros HTTP/timeout
+    ficam de fora daqui e são contados em `n_errors`.
+    """
     missing = 0
     for rec in records:
         resp = rec.get("response")
         if rec.get("error") or not resp or "llm_calls" not in resp:
             continue
-        expected = expected_min_llm_calls(rec["payload"]["request_type"], rec["config"])
+        request_type = rec["payload"]["request_type"]
+        if request_type != "comparison" and not resp.get("matched_sources"):
+            continue
+        expected = expected_min_llm_calls(request_type, rec["config"])
         if int(resp["llm_calls"]) < expected:
             missing += 1
     return missing
@@ -218,6 +239,8 @@ def run(args: argparse.Namespace) -> Path:
     motivos = []
     if is_mock:
         motivos.append("backend em modo mock")
+    if meta["n_errors"]:
+        motivos.append(f"{meta['n_errors']} chamadas com erro HTTP ou timeout")
     if meta["n_sem_llm"]:
         motivos.append(
             f"{meta['n_sem_llm']} respostas com menos chamadas ao LLM do que o esperado "
