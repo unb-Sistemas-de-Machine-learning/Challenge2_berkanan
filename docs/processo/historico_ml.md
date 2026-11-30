@@ -168,6 +168,27 @@ O que os números mostraram:
 
 **Aprendizado:** um resultado só vale para o conjunto em que foi medido. Medir em perguntas novas mostrou que a distância até a meta de 80% é maior do que o teste indicava.
 
+### 5.6 Melhoria genérica medida na validação e `base_conhecimento_v3` (29/11, Davi — issue #54)
+- **Regra seguida:** todos os candidatos foram avaliados **exclusivamente** em `testset/conjunto_validacao.csv` (25 perguntas), sem consultar o conjunto de teste (que fica reservado para a medição final do Gustavo) e sem nenhuma regra baseada em frases de perguntas ou gabaritos.
+- **O que testamos na validação (Recall@3):**
+
+| Candidato | Coleção / Modelo | Trechos | Recall@3 Validação (25) | Por categoria (A / B / E / F) |
+|---|---|---|---:|---|
+| Baseline atual (`main`, `v2`) | `v2` / `MiniLM-L12` | 500/100 (1947) | **28,0%** (7/25) | A 57,1% · B 14,3% · E 40,0% · F 0,0% |
+| Dense puro (`MiniLM-L12`) | `v2` / `MiniLM-L12` | 500/100 (1947) | 36,0% (9/25) | A 42,9% · B 14,3% · E 40,0% · F 50,0% |
+| C1: Dense + Okapi BM25/IDF (RRF) | `v2` / `MiniLM-L12` | 500/100 (1947) | 32,0% (8/25) | A 85,7% · B 0,0% · E 40,0% · F 0,0% |
+| C2: C1 + Tema genérico + Glossário PT→EN | `v2` / `MiniLM-L12` | 500/100 (1947) | 52,0% (13/25) | A 85,7% · B 0,0% · E 60,0% · F 66,7% |
+| C2 + Cross-Encoder (`mmarco-mMiniLMv2`) | `v2` / `MiniLM-L12` | 500/100 (1947) | 60,0% (15/25) | A 71,4% · B 28,6% · E 80,0% · F 66,7% |
+| C3a: `multilingual-e5-small` + C2 + Cross-Encoder | `v3` / `e5-small` | 800/150 ctx (1208) | 64,0% (16/25) | A 71,4% · B 42,9% · E 80,0% · F 66,7% |
+| C3b: `multilingual-e5-base` Dense puro | `v3` / `e5-base` | 800/150 ctx (1208) | 44,0% (11/25) | A 71,4% · B 14,3% · E 80,0% · F 16,7% |
+| C3c: `multilingual-e5-base` + BM25/RRF + Tema + PT→EN (Estágio 1, ~0,6 s) | `v3` / `e5-base` | 800/150 ctx (1208) | 64,0% (16/25) | A 71,4% · B 42,9% · E 60,0% · F 83,3% |
+| **C3d (Escolhido): C3c + Cross-Encoder bilíngue (`top-12`, `w=0,35`)** | **`base_conhecimento_v3` / `e5-base` (int8 278 MB)** | **800/150 ctx (1208)** | **68,0% (17/25)** | **A 71,4% · B 42,9% · E 80,0% · F 83,3%** |
+
+- **Decisão:** promovida a configuração **C3d** como **`base_conhecimento_v3`** (+40 pontos percentuais na validação sobre o baseline de 28%, com ganho consistente em todas as categorias — especialmente OMS em inglês `0% → 83,3%`, alergênicos `40% → 80,0%` e rotulagem `14,3% → 42,9%`). Os dois modelos ONNX quantizados (`e5-base` int8 = 278 MB + `mmarco-mMiniLMv2` uint8 = 118 MB = 396 MB) cabem confortavelmente na VM Azure de 4 GB RAM, e o Cross-Encoder é configurável via `ENABLE_CROSS_ENCODER`.
+- **Medição final no conjunto de teste:** `PENDENTE` (reservada para R3 / Gustavo após o merge da `base_conhecimento_v3`).
+
+**Aprendizado:** técnicas genéricas de recuperação (BM25 com IDF, janela de 512 tokens com `multilingual-e5-base`, cabeçalhos contextuais nos anexos/artigos, roteamento por tema de documento, glossário nutricional PT→EN para fontes em inglês e reranqueamento cross-encoder) elevam o recall em perguntas novas de 28% para 68% sem memorizar o conjunto de teste.
+
 ---
 
 ## 6. Construção do assistente
@@ -224,7 +245,7 @@ O que os números mostraram:
 
 | Experimento | Métrica e meta | Situação |
 |---|---|---|
-| Recall com a `base_conhecimento_v2` | ≥ 80% no top 3 | **53,3%** no teste e **28,0%** na validação em 22/11, abaixo da meta (seções 5.4 e 5.5) |
+| Recall com a `base_conhecimento_v3` | ≥ 80% no top 3 | **68,0%** na validação em 29/11 (vs. 28,0% da v2 — seção 5.6); medição final no conjunto de teste `PENDENTE` (Gustavo / #54) |
 | LLM puro × RAG | RAG ≥ 15 pontos acima do LLM puro | `PENDENTE` (modelo Gemini a fixar) |
 | Verificador A × B × C | C fica se ganhar ≥ 5 pts de fidelidade com ≤ 3 s a mais | `PENDENTE` (#12, #13) |
 | Extração do rótulo | ≥ 85% dos campos; falsos negativos de alergênicos | `PENDENTE` (#8, #18) |
