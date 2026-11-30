@@ -195,21 +195,36 @@ def _translate_query_tokens_to_en(query: str) -> list[str]:
 
 
 def _detect_theme_doc_priors(query: str) -> dict[str, float]:
-    """Roteamento genérico por tema -> documento oficial (sem regras ou frases de gabarito)."""
+    """Roteamento genérico por tema -> documento oficial (nível de documento, nunca por pergunta).
+
+    Cada grupo de palavras-chave deriva diretamente do escopo, título ou vocabulário legal
+    do documento oficial correspondente:
+    - Lei 10.674/2003: ementa e art. 1º (glúten e doença celíaca).
+    - RDC 727/2022: arts. 13, 14 e 18 (alergênicos, "PODE CONTER", contaminação cruzada e lactose).
+    - OMS (Sódio/Açúcares): diretrizes de ingestão diária e desfechos de saúde (hipertensão/pressão,
+      cárie, peso/obesidade, risco cardiovascular).
+    - SBD: terapia nutricional em diabetes/DM2/glicemia (exclui termos de prescrição de fármacos
+      como "insulina" para não priorizar a diretriz em perguntas fora do escopo sobre doses).
+    - RDC 429/2020 e IN 75/2020: elementos obrigatórios da tabela nutricional, declaração por
+      porção e por 100 g/100 ml, %VD/VDR, alegações e rotulagem frontal (lupa "ALTO EM").
+    - Guia Alimentar para a População Brasileira: título oficial, classificação NOVA (in natura,
+      minimamente processados, processados, ultraprocessados, ingredientes culinários) e
+      comensalidade/refeições (Cap. 2 e Cap. 4).
+    """
     q = _norm_text(query)
     priors: dict[str, float] = {}
 
     def _boost(doc_name: str, weight: float) -> None:
         priors[doc_name] = max(priors.get(doc_name, 0.0), weight)
 
-    # Tema: Alergênicos, glúten e lactose
+    # Tema: Alergênicos, glúten e lactose (Lei 10.674/2003 e RDC 727/2022)
     if any(k in q for k in ("gluten", "celiac")):
         _boost("Lei 10.674/2003", 1.0)
         _boost("RDC 727/2022", 0.35)
     if any(k in q for k in ("alerg", "lactos", "contaminacao cruzada", "pode conter", "tracos")):
         _boost("RDC 727/2022", 1.0)
 
-    # Tema: Diretrizes da OMS (sódio/sal e açúcares) e SBD (diabetes)
+    # Tema: Diretrizes da OMS (ingestão diária de sódio/sal e açúcares) e SBD (diabetes)
     has_who_or_daily = any(
         k in q
         for k in (
@@ -222,7 +237,8 @@ def _detect_theme_doc_priors(query: str) -> dict[str, float]:
         _boost("OMS – Guideline: Sodium intake for adults and children", 1.0)
     if has_who_or_daily and any(k in q for k in ("acucar", "carie", "calori", "energi", "peso", "obesidad")):
         _boost("OMS – Guideline: Sugars intake for adults and children", 1.0)
-    if any(k in q for k in ("diabet", "glicem", "insulina", "dm2")):
+    # Não inclui "insulina" para não priorizar SBD em perguntas fora do escopo sobre doses
+    if any(k in q for k in ("diabet", "glicem", "dm2")):
         _boost("Diretrizes da Sociedade Brasileira de Diabetes (SBD)", 1.0)
 
     # Tema: Rotulagem nutricional ANVISA (RDC 429/2020 e IN 75/2020)
@@ -238,13 +254,12 @@ def _detect_theme_doc_priors(query: str) -> dict[str, float]:
         _boost("RDC 429/2020", 0.75)
         _boost("IN 75/2020", 0.75)
 
-    # Tema: Guia Alimentar para a População Brasileira
+    # Tema: Guia Alimentar para a População Brasileira (título, classificação NOVA e comensalidade)
     if any(
         k in q
         for k in (
             "guia alimentar", "ultraprocessad", "processad", "in natura",
-            "minimamente", "culinari", "regra de ouro", "passos",
-            "publicidade", "propaganda", "refeic", "comensal", "ingrediente",
+            "minimamente", "culinari", "refeic", "comensal", "ingrediente",
         )
     ):
         _boost("Guia Alimentar para a População Brasileira", 0.85)
@@ -253,7 +268,17 @@ def _detect_theme_doc_priors(query: str) -> dict[str, float]:
 
 
 def _structural_quality_weight(text: str, meta: dict[str, Any]) -> float:
-    """Penalização suave e genérica para seções bibliográficas e apêndices de tabelas GRADE."""
+    """Penalização suave e genérica para seções bibliográficas e apêndices de tabelas GRADE.
+
+    Cortes de página verificados nos arquivos extraídos em `data/fontes_rag/`:
+    - `guia_alimentar_2ed.json` (Guia Alimentar, 2ª ed., 158 págs.): texto principal termina na
+      pág. 130; a partir da pág. 131 inicia a seção "Para saber mais" (leituras adicionais, pág. 132)
+      e referências bibliográficas (págs. 133–158).
+    - `oms_sugars_2015.json` (58 págs.) e `oms_sodium_2012.json` (55 págs.): recomendações e
+      implementação encerram até a pág. 28/29; a partir da pág. 29 (Sugars) e pág. 30 (Sodium)
+      iniciam os anexos de tabelas GRADE ("Annex 1: GRADE evidence profiles / summary of findings")
+      e as referências bibliográficas.
+    """
     doc = str(meta.get("documento", ""))
     try:
         pag = int(meta.get("pagina") or 0)
@@ -263,8 +288,10 @@ def _structural_quality_weight(text: str, meta: dict[str, Any]) -> float:
     weight = 1.0
     if _STRUCTURAL_NOISE_RE.search(text):
         weight *= 0.72
+    # Guia Alimentar (2ª ed.): pág. >= 131 corresponde a "Para saber mais" e referências bibliográficas
     if doc == "Guia Alimentar para a População Brasileira" and pag >= 131:
         weight *= 0.75
+    # Diretrizes OMS (Sugars 2015 / Sodium 2012): pág. >= 29 inicia Annex 1 (tabelas GRADE) e referências
     if doc.startswith("OMS") and pag >= 29:
         weight *= 0.78
     return weight

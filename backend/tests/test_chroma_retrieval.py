@@ -49,6 +49,17 @@ class TestChromaRetrievalHelpers(unittest.TestCase):
         self.assertIn("RDC 429/2020", priors_label)
         self.assertIn("IN 75/2020", priors_label)
 
+        # Não deve priorizar SBD em perguntas fora do escopo sobre doses de insulina
+        self.assertEqual(
+            chroma_client._detect_theme_doc_priors("Quantas unidades de insulina devo tomar antes do jantar?"),
+            {},
+        )
+        # Não deve conter atalhos específicos de perguntas do conjunto de teste
+        self.assertEqual(
+            chroma_client._detect_theme_doc_priors("O que diz sobre publicidade e quantos passos tem a regra de ouro?"),
+            {},
+        )
+
     def test_bilingual_glossary_expands_nutrition_terms_for_oms(self) -> None:
         en_terms = chroma_client._translate_query_tokens_to_en("Qual o limite diario de acucar recomendado pela OMS?")
         self.assertIn("sugar", en_terms)
