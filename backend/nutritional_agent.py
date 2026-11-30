@@ -169,7 +169,15 @@ def nutritional_agent_node(state: AgentState) -> dict:
 
     llm_calls = state.get("llm_calls", 0)
     tipo_alimento = dados_produto.get("tipo_alimento")
-    if tipo_alimento not in {"liquido", "solido"}:
+    has_product_data = tipo_alimento is not None or any(
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+        for value in dados_produto.values()
+    )
+    is_qa_without_product = (
+        state.get("request_type") == "qa"
+        and not has_product_data
+    )
+    if tipo_alimento not in {"liquido", "solido"} and not is_qa_without_product:
         return {
             "draft_response": (
                 "Não há evidência suficiente para concluir a análise sem a "
@@ -230,9 +238,10 @@ def nutritional_agent_node(state: AgentState) -> dict:
     )
 
     limites, fallback_warnings = _load_rotulagem_limits()
-    classificacao_deterministica = _deterministic_nutrition_analysis(
-        dados_produto,
-        limites,
+    classificacao_deterministica = (
+        _deterministic_nutrition_analysis(dados_produto, limites)
+        if has_product_data
+        else {}
     )
     alto_em = classificacao_deterministica.get("alto_em", [])
     inconsistencias = classificacao_deterministica.get("inconsistencias", [])
@@ -245,7 +254,7 @@ def nutritional_agent_node(state: AgentState) -> dict:
 
     contem = dados_produto.get("alergicos_contem")
     pode_conter = dados_produto.get("alergicos_pode_conter")
-    if contem is None and pode_conter is None:
+    if has_product_data and contem is None and pode_conter is None:
         warnings.append(
             "Não foi possível ler a linha ALÉRGICOS; confira a embalagem."
         )
@@ -304,6 +313,12 @@ def nutritional_agent_node(state: AgentState) -> dict:
             }
         else:
             llm_calls += 1
+            classificacao_prompt = (
+                "Classificação determinística já calculada por código:\n"
+                f"{json.dumps(classificacao_deterministica, ensure_ascii=False)}"
+                if has_product_data
+                else "Classificação determinística não aplicável: pergunta sem dados de produto."
+            )
             prompt = f"""
 Contexto oficial recuperado:
 {contexto}
@@ -311,8 +326,7 @@ Contexto oficial recuperado:
 Dados confirmados do produto:
 {json.dumps(dados_produto, ensure_ascii=False)}
 
-Classificação determinística já calculada por código:
-{json.dumps(classificacao_deterministica, ensure_ascii=False)}
+{classificacao_prompt}
 
 Perfil do usuário:
 Diabético: {bool((state.get("user_profile") or {}).get("has_diabetes"))}
