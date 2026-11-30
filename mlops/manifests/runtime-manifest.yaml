@@ -19,7 +19,7 @@ configuration:
     - "backend/ocr_extraction.py (OCR pytesseract + regex RDC 429, alergenicos e consistencia)"
     - "backend/main.py e backend/schemas.py (verifier_mode, llm_calls reais e aquecimento RAG assincrono)"
     - "backend/database.py e backend/chroma_client.py (PostgreSQL + ChromaDB sem regras viciadas)"
-    - "migrations/001 a 011 + scripts/ingest_chroma.py (base_conhecimento_v2)"
+    - "migrations/001 a 012 + scripts/ingest_chroma.py (base_conhecimento_v2)"
     - "mlops/experiments/ (conjunto_validacao.csv, gabarito_fotos/ por pessoa e comparar_llm.py)"
   pending_or_in_pr:
     - "frontend/: aplicacao web Mobile First React + Vite + Tailwind (R5)"
@@ -69,7 +69,7 @@ knowledge_base_rag:
 structured_database:
   engine: "postgresql"
   engine_version: "16.4"
-  schema_migrations_status: "configured_in_repo (migracoes 001-011 com carga da TACO, limites IN 75/2020, fontes da OMS, conferencia das fontes, RDC 727/2022 e Lei 10.674/2003 e seeds integradas em migrations/ e compose.yaml)"
+  schema_migrations_status: "configured_in_repo (migracoes 001-012 com carga da TACO, limites IN 75/2020, fontes da OMS, conferencia das fontes, RDC 727/2022, Lei 10.674/2003, correcao da linha 368 da TACO e CHECKs de consistencia da issue #23 integradas em migrations/ e compose.yaml)"
   tables_expected:
     - "fontes_documentos"
     - "taco_alimentos"
