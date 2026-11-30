@@ -2,7 +2,7 @@
 """Script versionado de ingestão da Feature Store vetorial ChromaDB (R4).
 
 Indexa as fontes oficiais (`data/fontes_rag/*.json`) na coleção versionada
-`base_conhecimento_v2` (ADR-001, ADR-006 e issues #6, #20 e #27):
+`base_conhecimento_v3` (ADR-001, ADR-006 e issues #6, #20, #27 e #54):
 1. Guia Alimentar para a População Brasileira (MS, 2ª ed., 2014)
 2. RDC 429/2020 (ANVISA — extraída do HTML oficial do DOU)
 3. IN 75/2020 (ANVISA — extraída do HTML oficial do DOU, com tabela do Anexo XV íntegra)
@@ -12,11 +12,11 @@ Indexa as fontes oficiais (`data/fontes_rag/*.json`) na coleção versionada
 7. RDC 727/2022 (ANVISA — rotulagem de alergênicos e lactose, HTML do DOU)
 8. Lei 10.674/2003 (Planalto — rotulagem obrigatória de glúten)
 
-Parâmetros de segmentação e embeddings (base_conhecimento_v2):
-- Modelo de embeddings explícito: `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
-  (mesmo modelo usado na busca em `backend/chroma_client.py`).
-- Trechos de até 500 caracteres com 100 caracteres de sobreposição (compatível com a
-  janela de 128 tokens do modelo multilíngue).
+Parâmetros de segmentação e embeddings (`base_conhecimento_v3`):
+- Modelo de embeddings explícito: `intfloat/multilingual-e5-base` (janela de 512 tokens,
+  prefixos `"passage: "` na ingestão e `"query: "` na busca em `backend/chroma_client.py`).
+- Trechos contextuais de até 800 caracteres com 150 caracteres de sobreposição,
+  preservando o título da seção/anexo nos trechos de continuação das normas HTML.
 - Metadados obrigatórios por trecho:
   `documento`, `fonte_id`, `arquivo`, `pagina`, `versao_indice` (além de `link` e `unidade_citacao`).
 """
@@ -52,8 +52,8 @@ from chroma_client import (  # noqa: E402
     embed_texts,
 )
 
-CHUNK_SIZE = 500
-CHUNK_OVERLAP = 100
+CHUNK_SIZE = 800
+CHUNK_OVERLAP = 150
 BATCH_SIZE = 64
 
 # Fallback determinístico caso o PostgreSQL não esteja acessível durante ingestão offline
@@ -145,6 +145,18 @@ def _split_text_window(text: str, chunk_size: int, overlap: int, prefix: str = "
     return snippets
 
 
+def _build_normative_header(documento: str, unidade: str, text: str) -> str:
+    """Extrai cabeçalho contextual curto (documento + artigo/anexo + título) para trechos contínuos."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    fallback = f"[{documento} - {unidade}]" if documento else f"[{unidade}]"
+    if len(lines) >= 2 and lines[0].startswith("[") and len(lines[1]) < 160:
+        return f"{lines[0]} — {lines[1]}"
+    if lines:
+        first = lines[0]
+        return first[:150] + ("..." if len(first) > 150 else "")
+    return fallback
+
+
 def chunk_document_pages(
     pages: list[dict[str, Any]],
     chunk_size: int = CHUNK_SIZE,
@@ -155,7 +167,7 @@ def chunk_document_pages(
 
     - Se as entradas possuírem `unidade_citacao` (normas extraídas de HTML por artigo/anexo),
       segmenta dentro de cada unidade normativa para nunca misturar artigos ou anexos distintos,
-      preservando o cabeçalho `[Documento - Art./Anexo]` nos trechos de continuação.
+      preservando o cabeçalho contextual `[Documento - Art./Anexo — Título]` nos trechos de continuação.
     - Para documentos paginados contínuos (PDFs), mantém janela deslizante contínua entre páginas.
     """
     if overlap >= chunk_size:
@@ -170,7 +182,7 @@ def chunk_document_pages(
                 continue
             pagina = int(entry["pagina"])
             unidade = str(entry.get("unidade_citacao", f"p.{pagina}"))
-            prefix = f"[{documento} - {unidade}]" if documento else f"[{unidade}]"
+            prefix = _build_normative_header(documento, unidade, txt)
             for snippet in _split_text_window(txt, chunk_size=chunk_size, overlap=overlap, prefix=prefix):
                 norm_chunks.append((pagina, snippet))
         return norm_chunks
@@ -301,7 +313,7 @@ def _get_or_create_collection(
                 metadata={
                     "hnsw:space": "cosine",
                     "embedding_model": EMBEDDING_MODEL,
-                    "description": "Feature Store Vetorial - Fontes Oficiais (500 chars, overlap 100)",
+                    "description": "Feature Store Vetorial - Fontes Oficiais (800 chars, overlap 150, contextual)",
                 },
             )
         except Exception:
