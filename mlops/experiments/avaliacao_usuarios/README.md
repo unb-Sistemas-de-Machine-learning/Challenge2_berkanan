@@ -16,7 +16,7 @@ A Essential Question pergunta se a IA ajuda a **orientar** o consumidor a escolh
 | Tarefas | 5, tiradas do conjunto de teste ([roteiro.md](roteiro.md)) |
 | Nota oficial | Uma nota de 1 a 5 por tarefa ("quanto a resposta foi clara e útil para decidir"), que corresponde a `metricas_requisicao.avaliacao_usuario_nota` |
 | Coleta | **Google Forms** ligado a uma **planilha Google**, criados pelo script [criar_formulario.gs](criar_formulario.gs) |
-| Quando | Começo da semana 6 (30/11 a 02/12), para caber no relatório de 07/12 |
+| Quando | A partir de quarta, 02/12 (adiado de 30/11), para caber no relatório de 07/12 |
 
 **Plano A (app):** a pessoa usa o app no próprio celular ou num celular de teste.
 **Plano B (se o app não estiver pronto):** a pessoa avalia **respostas já geradas** pelo sistema para as mesmas tarefas, em tela ou impressas. A nota medida é a mesma, mas o modo fica registrado na planilha e no relatório.
