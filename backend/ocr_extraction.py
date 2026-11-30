@@ -6,9 +6,11 @@ Extrai do texto bruto de OCR (Tesseract, PaddleOCR ou reserva multimodal):
 2. As declarações obrigatórias da seção "ALÉRGICOS: CONTÉM ..." e "PODE CONTER ..."
    (RDC 727/2022, arts. 13 e 14), normalizadas para nomes simples separados por `;`.
 3. Normalização opcional por 100 g/ml quando apenas o valor por porção estiver disponível.
-4. Checagens determinísticas de consistência (regra obrigatória:
-   `acucares_totais_g <= carboidratos_g` e `acucares_adicionados_g <= acucares_totais_g`;
-   checagens extras configuráveis conforme a issue #23).
+4. Checagens determinísticas de consistência (aprovadas na issue #23, ativas por padrão
+   como aviso que pede confirmação ao usuário — nunca como bloqueio):
+   - açúcares totais <= carboidratos e açúcares adicionados <= açúcares totais / carboidratos;
+   - gorduras saturadas + gorduras trans <= gorduras totais (com folga de arredondamento da IN 75/2020);
+   - balanço energético de Atwater (energia ≈ 4×carb + 4×prot + 9×gord, ±25% ou ±25 kcal).
 5. Formatação de linhas no contrato de `leituras.csv` (`mlops/experiments/testset/protocolo_fotos.md`, seção 5):
    **campo não encontrado permanece vazio (`""` / `None`), nunca `0`**.
 """
@@ -51,6 +53,11 @@ LEITURAS_CSV_COLUMNS: list[str] = [
     *NUMERIC_FIELDS,
     *ALLERGEN_FIELDS,
 ]
+
+# Folga de arredondamento (g) para a checagem `saturadas + trans <= gorduras totais`:
+# a IN 75/2020 (Anexos III e IV) arredonda valores >= 10 g para inteiros (±0,5 g) e
+# permite declarar "0" para quantidades não significativas (<= 0,5 g em gorduras totais).
+FAT_ROUNDING_TOLERANCE_G: float = 0.5
 
 # Padrões de rótulos nutricionais segundo a RDC 429/2020 (sem acentos, lowercase)
 _NUTRIENT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
@@ -295,16 +302,24 @@ def extract_allergens(ocr_text: str) -> dict[str, str]:
 
 def check_consistency(
     extracted: dict[str, Any],
-    enable_extra_checks: bool = False,
+    enable_extra_checks: bool = True,
 ) -> dict[str, Any]:
     """Executa checagens determinísticas de consistência nos valores extraídos (ADR-002 / Issue #23).
 
-    - Regra obrigatória ativa (aprovada pelo grupo):
-      `acucares_totais_g <= carboidratos_g` e `acucares_adicionados_g <= acucares_totais_g`
-      (e `acucares_adicionados_g <= carboidratos_g`).
-    - Regras extras opcionais (`enable_extra_checks=True`, issue #23):
-      - `gorduras_saturadas_g + gorduras_trans_g <= gorduras_totais_g`
-      - Balanço calórico de Atwater (`4*(carb + prot) + 9*gord_totais` dentro de ±25% ou ±25 kcal).
+    Todas as checagens operam apenas como aviso que pede confirmação do usuário
+    (`requires_user_confirmation=True`), nunca como bloqueio da requisição.
+
+    Checagens aprovadas e ativas por padrão (decisão da issue #23):
+    1. `acucares_totais_g <= carboidratos_g`;
+    2. `acucares_adicionados_g <= acucares_totais_g` e `acucares_adicionados_g <= carboidratos_g`;
+    3. `gorduras_saturadas_g + gorduras_trans_g <= gorduras_totais_g + FAT_ROUNDING_TOLERANCE_G`
+       (folga de arredondamento de 0,5 g para cobrir arredondamento e quantidades não
+       significativas declaradas como "0" na IN 75/2020);
+    4. Balanço calórico de Atwater: `energia ≈ 4×carb + 4×prot + 9×gord`, com tolerância
+       de ±25% ou ±25 kcal (o que for maior).
+
+    O parâmetro `enable_extra_checks` permanece disponível (padrão `True`) para permitir
+    desativar explicitamente as checagens 3 e 4 quando necessário em experimentos.
     """
     errors: list[str] = []
 
@@ -338,12 +353,15 @@ def check_consistency(
 
     if enable_extra_checks:
         fat_total = _get_float("gorduras_totais_g")
-        fat_sat = _get_float("gorduras_saturadas_g") or 0.0
-        fat_trans = _get_float("gorduras_trans_g") or 0.0
-        if fat_total is not None and (fat_sat + fat_trans) > fat_total + 1e-6:
-            errors.append(
-                f"Inconsistência extra: gorduras saturadas + trans ({fat_sat + fat_trans} g) > gorduras totais ({fat_total} g)."
-            )
+        fat_sat_raw = _get_float("gorduras_saturadas_g")
+        fat_trans_raw = _get_float("gorduras_trans_g")
+        if fat_total is not None and (fat_sat_raw is not None or fat_trans_raw is not None):
+            fat_sum = (fat_sat_raw or 0.0) + (fat_trans_raw or 0.0)
+            if fat_sum > fat_total + FAT_ROUNDING_TOLERANCE_G + 1e-6:
+                errors.append(
+                    f"Inconsistência: gorduras saturadas + trans ({round(fat_sum, 2)} g) > "
+                    f"gorduras totais ({fat_total} g, folga de arredondamento de {FAT_ROUNDING_TOLERANCE_G} g)."
+                )
 
         kcal = _get_float("valor_energetico_kcal")
         prot = _get_float("proteinas_g")
@@ -352,7 +370,8 @@ def check_consistency(
             tolerance = max(25.0, 0.25 * max(kcal, atwater_kcal))
             if abs(kcal - atwater_kcal) > tolerance:
                 errors.append(
-                    f"Inconsistência extra (Atwater): valor energético lido ({kcal} kcal) diverge do estimado ({round(atwater_kcal, 1)} kcal)."
+                    f"Inconsistência (Atwater): valor energético lido ({kcal} kcal) diverge do "
+                    f"estimado ({round(atwater_kcal, 1)} kcal)."
                 )
 
     return {
@@ -365,7 +384,7 @@ def check_consistency(
 def extract_label_fields(
     ocr_text: str,
     normalize_from_portion_if_missing: bool = False,
-    enable_extra_checks: bool = False,
+    enable_extra_checks: bool = True,
 ) -> dict[str, Any]:
     """Extrai todos os campos da RDC 429/2020 e alergênicos a partir do texto de OCR.
 
