@@ -31,6 +31,8 @@ services:
     build:
       context: ../../backend
       dockerfile: Dockerfile
+      args:
+        RERANKER_MODEL: ""
     image: berkanan/challenge2-backend:prod
     container_name: berkanan-backend-prod
     restart: unless-stopped
@@ -47,7 +49,7 @@ services:
       CHROMA_COLLECTION: ${CHROMA_COLLECTION:-base_conhecimento_v3}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-intfloat/multilingual-e5-base}
       RERANKER_MODEL: ${RERANKER_MODEL:-cross-encoder/mmarco-mMiniLMv2-L12-H384-v1}
-      ENABLE_CROSS_ENCODER: ${ENABLE_CROSS_ENCODER:-true}
+      ENABLE_CROSS_ENCODER: ${ENABLE_CROSS_ENCODER:-false}
       LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
       LLM_MODEL: ${LLM_MODEL:-not_configured}
       LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-not_configured}
