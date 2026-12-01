@@ -101,3 +101,18 @@ flowchart LR
 - **Compressão no cliente (ADR-002):** ~1280 px no maior lado, JPEG, até ~300 KB (`MAX_UPLOAD_BYTES=307200` no backend e `CADDY_MAX_BODY_SIZE=512KB` no proxy).
 - **Privacidade e LGPD (ADR-008):** nunca registrar `image_base64` nem associar `user_profile` a identificadores pessoais nos logs do Docker/Caddy ou na tabela `metricas_requisicao`.
 - **Roteiro de validação 4G:** validar upload de 150–300 KB sob perfil *Fast 4G* / *Regular 4G* e conferir na view `vw_checagem_limiares_monitoramento` se a latência mediana permanece **≤ 10 s**.
+
+---
+
+## 5. Estado Operacional do Staging no Ar (Validado em `01/12/2026`)
+
+| Item | Configuração / Evidência Verificada |
+|---|---|
+| **URL pública HTTPS** | `https://berkanan-challenge-2.duckdns.org` (`HTTP → HTTPS 308`, Caddy `2.8.4-alpine`) |
+| **Certificado TLS** | Let's Encrypt automático (`CN = berkanan-challenge-2.duckdns.org`, válido `01/12/2026`–`01/03/2027`) + HSTS, `nosniff`, `DENY`, `no-referrer` |
+| **VM Azure** | `berkanan` (`Standard_B2als_v2` — 2 vCPUs, 3,8 GiB RAM + 2 GiB swap, `northcentralus`, IP `172.183.22.39`) |
+| **Commit em execução** | `fdefaab` (`main` com PRs `#69`, `#72`, `#75` e `#76`) |
+| **PostgreSQL 16.4** | Conectado, `12` migrações aplicadas (`001`–`012`), `9` fontes, `597` alimentos TACO, `6` limites IN 75 |
+| **ChromaDB (`v3`)** | Conectado, `base_conhecimento_v3` com **`1.208` trechos**, `intfloat/multilingual-e5-base`, `ENABLE_CROSS_ENCODER=false` (`reranker_model: disabled`) |
+| **Consumo real medido** | ~**`1,01 GiB` RAM** nos 4 containers (`backend` `829,5 MiB`, `chromadb` `146,9 MiB`, `postgres` `19,94 MiB`, `caddy` `14,66 MiB`); **`12 GB` livres** (`58%`) em `/dev/root` |
+| **Validação externa HTTPS** | `smoke_backend.sh` `[SUCESSO]`; `confirmed_data` (`EVITAR`, `543 ms`, `3` fontes, alerta de alergênico) e `qa` sem produto (`503 ms`, `3` fontes, verificador `passed: true`) |
