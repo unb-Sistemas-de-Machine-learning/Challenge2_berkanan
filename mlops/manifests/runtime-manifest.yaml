@@ -19,7 +19,7 @@ configuration:
     - "backend/ocr_extraction.py (OCR pytesseract + regex RDC 429, alergenicos e consistencia)"
     - "backend/main.py e backend/schemas.py (verifier_mode, llm_calls reais e aquecimento RAG assincrono)"
     - "backend/database.py e backend/chroma_client.py (PostgreSQL + ChromaDB sem regras viciadas)"
-    - "migrations/001 a 012 + scripts/ingest_chroma.py (base_conhecimento_v2)"
+    - "migrations/001 a 012 + scripts/ingest_chroma.py (base_conhecimento_v3)"
     - "mlops/experiments/ (conjunto_validacao.csv, gabarito_fotos/ por pessoa e comparar_llm.py)"
   pending_or_in_pr:
     - "frontend/: aplicacao web Mobile First React + Vite + Tailwind (R5)"
@@ -52,12 +52,13 @@ prompts:
 
 knowledge_base_rag:
   vector_store: "chromadb"
-  index_version: "base_conhecimento_v2"
-  index_status: "indexed_in_chromadb (1951 trechos de 500 chars / 100 overlap em base_conhecimento_v2 com normas extraidas de HTML oficial do DOU/Planalto, incluindo RDC 727/2022 e Lei 10.674/2003, e modelo multilingue explicito)"
+  index_version: "base_conhecimento_v3"
+  index_status: "indexed_in_chromadb (1208 trechos contextuais 800/150 em base_conhecimento_v3 com intfloat/multilingual-e5-base, BM25/IDF + RRF, roteamento generico por tema revisado, glossario PT->EN para OMS e cross-encoder opcional mmarco-mMiniLMv2; Recall@3 na validacao = 68,0% com cross-encoder [p95 2,42s em 8 CPUs / 4,01s em 2 vCPUs] e 64,0% sem cross-encoder [p95 0,61s em 2 vCPUs, padrao na VM Azure], vs 28,0% da v2)"
   embedding_provider: "huggingface"
-  embedding_model_name: "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+  embedding_model_name: "intfloat/multilingual-e5-base"
+  reranker_model_name: "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
   chunking_parameters:
-    chunk_size_chars: 500
+    chunk_size_chars: 800
     chunk_overlap_chars: 150
   required_chunk_metadata:
     - "documento"

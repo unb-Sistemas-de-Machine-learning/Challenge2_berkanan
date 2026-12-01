@@ -168,6 +168,34 @@ O que os números mostraram:
 
 **Aprendizado:** um resultado só vale para o conjunto em que foi medido. Medir em perguntas novas mostrou que a distância até a meta de 80% é maior do que o teste indicava.
 
+### 5.6 Melhoria genérica medida na validação e `base_conhecimento_v3` (29–30/11, Davi — issue #54)
+- **Regra seguida e revisão metodológica (30/11):** todos os candidatos foram avaliados em `testset/conjunto_validacao.csv` (25 perguntas), sem consultar o conjunto de teste na seleção. Na revisão de R3 (30/11), identificou-se que alguns termos do vocabulário inicial de `_detect_theme_doc_priors` (`regra de ouro`, `publicidade`, `passos` e `insulina`) coincidiam com termos centrais de perguntas do conjunto de teste — além de `insulina` oferecer risco de priorizar a SBD em pergunta fora do escopo sobre doses. Esses termos foram removidos (junto com `propaganda`), mantendo apenas vocabulário geral derivado dos títulos e normas oficiais, com justificativa registrada no código. A reavaliação na validação após a limpeza preservou integralmente os resultados (**64,0%** sem Cross-Encoder e **68,0%** com Cross-Encoder).
+- **O que testamos na validação (Recall@3):**
+
+| Candidato | Coleção / Modelo | Trechos | Recall@3 Validação (25) | Por categoria (A / B / E / F) |
+|---|---|---|---:|---|
+| Baseline atual (`main`, `v2`) | `v2` / `MiniLM-L12` | 500/100 (1947) | **28,0%** (7/25) | A 57,1% · B 14,3% · E 40,0% · F 0,0% |
+| Dense puro (`MiniLM-L12`) | `v2` / `MiniLM-L12` | 500/100 (1947) | 36,0% (9/25) | A 42,9% · B 14,3% · E 40,0% · F 50,0% |
+| C1: Dense + Okapi BM25/IDF (RRF) | `v2` / `MiniLM-L12` | 500/100 (1947) | 32,0% (8/25) | A 85,7% · B 0,0% · E 40,0% · F 0,0% |
+| C2: C1 + Tema genérico + Glossário PT→EN | `v2` / `MiniLM-L12` | 500/100 (1947) | 52,0% (13/25) | A 85,7% · B 0,0% · E 60,0% · F 66,7% |
+| C2 + Cross-Encoder (`mmarco-mMiniLMv2`) | `v2` / `MiniLM-L12` | 500/100 (1947) | 60,0% (15/25) | A 71,4% · B 28,6% · E 80,0% · F 66,7% |
+| C3a: `multilingual-e5-small` + C2 + Cross-Encoder | `v3` / `e5-small` | 800/150 ctx (1208) | 64,0% (16/25) | A 71,4% · B 42,9% · E 80,0% · F 66,7% |
+| C3b: `multilingual-e5-base` Dense puro | `v3` / `e5-base` | 800/150 ctx (1208) | 44,0% (11/25) | A 71,4% · B 14,3% · E 80,0% · F 16,7% |
+| **C3c (Padrão VM Azure): `e5-base` + BM25/RRF + Tema revisado + PT→EN (`ENABLE_CROSS_ENCODER=false`)** | **`base_conhecimento_v3` / `e5-base` (int8 278 MB)** | **800/150 ctx (1208)** | **64,0% (16/25)** | **A 71,4% · B 42,9% · E 60,0% · F 83,3%** |
+| **C3d (Padrão local / opcional): C3c + Cross-Encoder bilíngue (`top-12`, `w=0,35`)** | **`base_conhecimento_v3` / `e5-base` + `mmarco-mMiniLMv2` (uint8 118 MB)** | **800/150 ctx (1208)** | **68,0% (17/25)** | **A 71,4% · B 42,9% · E 80,0% · F 83,3%** |
+
+- **Latência medida em CPU (modelo aquecido, 25 perguntas da validação, 30/11):**
+
+| Configuração (`query_knowledge_base`) | Recall@3 | 8 vCPUs (host) — Mediana / p95 / Máx | 2 vCPUs (simulação VM Azure) — Mediana / p95 / Máx |
+|---|---:|---|---|
+| **C3c — Sem Cross-Encoder (`ENABLE_CROSS_ENCODER=false`)** | **64,0%** | `320 ms` / `384 ms` / `656 ms` | **`501 ms` / `611 ms` / `760 ms`** |
+| **C3d — Com Cross-Encoder `top-12` (`ENABLE_CROSS_ENCODER=true`)** | **68,0%** | `1.417 ms` / `2.422 ms` / `2.889 ms` | **`2.384 ms` / `4.015 ms` / `5.789 ms`** |
+
+- **Decisão operacional:** promovida a **`base_conhecimento_v3`** (+36 a +40 pontos percentuais na validação sobre o baseline de 28%). Como o Cross-Encoder `top-12` em 2 vCPUs alcançou `p95 = 4,01 s` e `máx = 5,79 s` (ultrapassando o limiar de segurança de 3 s e o timeout de 5 s do `nutritional_agent.py`), a VM Azure (`infra/azure/compose.prod.yaml` e `.env.prod.example`) adota **`ENABLE_CROSS_ENCODER=false` por padrão** (`p95 = 0,61 s`, mantendo 64,0% de Recall@3 e economizando RAM/disco), permanecendo `true` como opção configurável para ambientes multi-core (`compose.yaml`).
+- **Medição final (teste e conjunto novo cego):** `PENDENTE` — após o merge, R3 (Gustavo) medirá o recall no conjunto de teste e em um conjunto inédito de 10 a 15 perguntas redigidas de forma independente para o número cego do relatório.
+
+**Aprendizado:** técnicas genéricas de recuperação (BM25 com IDF, janela de 512 tokens com `multilingual-e5-base`, cabeçalhos contextuais nos anexos/artigos, roteamento por tema de documento e glossário nutricional PT→EN) elevam o recall na validação de 28% para 64%–68%; ainda assim, toda lista de palavras-chave precisa de auditoria para evitar vazamento involuntário de vocabulário do conjunto de teste e, em produção com 2 vCPUs, o ganho de +4 pp do Cross-Encoder não compensa o risco de estourar o timeout de 5 s do RAG.
+
 ---
 
 ## 6. Construção do assistente
@@ -224,7 +252,7 @@ O que os números mostraram:
 
 | Experimento | Métrica e meta | Situação |
 |---|---|---|
-| Recall com a `base_conhecimento_v2` | ≥ 80% no top 3 | **53,3%** no teste e **28,0%** na validação em 22/11, abaixo da meta (seções 5.4 e 5.5) |
+| Recall com a `base_conhecimento_v3` | ≥ 80% no top 3 | **64,0%** (sem Cross-Encoder, padrão VM Azure, `p95 = 0,61 s`) / **68,0%** (com Cross-Encoder) na validação em 30/11 (vs. 28,0% da v2 — seção 5.6); medição final no teste e em conjunto novo cego `PENDENTE` (Gustavo / #54) |
 | LLM puro × RAG | RAG ≥ 15 pontos acima do LLM puro | `PENDENTE` (modelo Gemini a fixar) |
 | Verificador A × B × C | C fica se ganhar ≥ 5 pts de fidelidade com ≤ 3 s a mais | `PENDENTE` (#12, #13) |
 | Extração do rótulo | ≥ 85% dos campos; falsos negativos de alergênicos | `PENDENTE` (#8, #18) |
