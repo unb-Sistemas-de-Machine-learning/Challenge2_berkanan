@@ -1,1 +1,18 @@
 ID,documento_esperado,trechos_chave,pagina_referencia,observacao
+AX01,Guia Alimentar para a População Brasileira,utilizados em pequenas quantidades,36,
+AX02,Guia Alimentar para a População Brasileira,sem se envolver em outra atividade || favorecem a digestão dos alimentos,93,
+AX03,Guia Alimentar para a População Brasileira,sucos naturais da fruta nem sempre || sucos de frutas pasteurizados e sem adição de açúcar,"30, 78",
+AX04,Guia Alimentar para a População Brasileira,feijões cozidos em maior quantidade || congelados e utilizados em preparações ao longo da semana,"68, 116",
+BX01,RDC 429/2020,rotulagem nutricional frontal é obrigatória,,Art. 18
+BX02,RDC 429/2020,"água mineral natural, água natural",,"Art. 2º, parágrafo único"
+BX03,IN 75/2020,mínimo de 15% do VDR da respectiva vitamina ou mineral,,"Anexo XX, item 15"
+BX04,IN 75/2020,"especiarias, café, erva-mate || frutas, hortaliças, leguminosas, tubérculos, cereais",,"Anexo I, itens 6 e 8"
+BX04,RDC 429/2020,se aplica de forma voluntária aos alimentos listados no Anexo I,,"Art. 4º, § 1º"
+EX01,RDC 727/2022,não for possível garantir a ausência de contaminação cruzada || PODE CONTER,,Art. 14
+EX02,RDC 727/2022,imediatamente após ou abaixo da lista de ingredientes || altura mínima de 2 (dois) mm,,Art. 15
+EX03,RDC 727/2022,alimentos embalados nos pontos de venda a pedido do consumidor,,"Art. 7º, § 2º, II"
+EX04,RDC 727/2022,CONTÉM DERIVADOS DE || leites de todas as espécies,,"Art. 13 e Anexo III"
+FX01,OMS – Guideline: Sodium intake for adults and children,"apply to all individuals, with or without hypertension",11,
+FX02,OMS – Guideline: Sugars intake for adults and children,intrinsic sugars and sugars naturally present in milk || incorporated within the structure of intact fruit,15,
+FX03,OMS – Guideline: Sugars intake for adults and children,below 5% of total energy intake,12,
+FX04,Diretrizes da Sociedade Brasileira de Diabetes (SBD),restrição de carboidratos simples ou refinados || priorizando carboidratos de baixo índice glicêmico,1,R5
