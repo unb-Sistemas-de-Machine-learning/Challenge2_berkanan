@@ -56,15 +56,48 @@ class TestGabaritoCategoriaC(unittest.TestCase):
 
         self.assertEqual(resultado["status"], "ok")
         self.assertEqual(resultado["regra_anexo_xvi"], "condicional")
+        self.assertTrue(resultado["lupa_vedada"])
         self.assertEqual(resultado["alto_em"], [])
-        self.assertEqual(
-            resultado["nao_avaliados"],
-            list(NUTRIENTES_ALTO_EM)
+
+        # Os três nutrientes foram efetivamente avaliados.
+        self.assertEqual(resultado["nao_avaliados"], [])
+        self.assertEqual(set(resultado["avaliacao"]), set(NUTRIENTES_ALTO_EM))
+
+        avaliacao = resultado["avaliacao"]
+
+        self.assertFalse(
+            avaliacao["acucares_adicionados"]["acima_do_limite"]
         )
+        self.assertTrue(
+            avaliacao["gorduras_saturadas"]["acima_do_limite"]
+        )
+        self.assertTrue(
+            avaliacao["sodio"]["acima_do_limite"]
+        )
+
+        # Preservar compatibilidade com o campo antigo.
+        self.assertTrue(avaliacao["gorduras_saturadas"]["alto"])
+        self.assertTrue(avaliacao["sodio"]["alto"])
+
+        # Conferir os limites e as informações normativas.
+        self.assertEqual(avaliacao["gorduras_saturadas"]["limite"], 6)
+        self.assertEqual(avaliacao["gorduras_saturadas"]["unidade"], "g")
+        self.assertIn(
+            "6 g de gorduras saturadas por 100 g",
+            avaliacao["gorduras_saturadas"]["trecho_norma"],
+        )
+
+        self.assertEqual(avaliacao["sodio"]["limite"], 600)
+        self.assertEqual(avaliacao["sodio"]["unidade"], "mg")
+        self.assertIn(
+            "600 mg de sódio por 100 g",
+            avaliacao["sodio"]["trecho_norma"],
+        )
+
         self.assertIn(
             "confira a lista de ingredientes",
-            resultado["aviso"].lower()
-        )
+            resultado["aviso"].lower(),
+    )
 
     def test_c05_valores_passam_dos_limites_antes_da_excecao(self):
         # Sem a exceção do Anexo XVI, os valores do queijo passam dos dois limites.
@@ -126,6 +159,9 @@ class TestGabaritoCategoriaC(unittest.TestCase):
                 )
                 self.assertEqual(resultado["alto_em"], [])
                 self.assertTrue(resultado["aviso"])
+                self.assertTrue(resultado["lupa_vedada"])
+                self.assertEqual(resultado["nao_avaliados"], [])
+                self.assertEqual(set(resultado["avaliacao"]), set(NUTRIENTES_ALTO_EM))
 
     def test_categorias_com_vedacao_anexo_xvi(self):
         categorias = (
@@ -157,6 +193,9 @@ class TestGabaritoCategoriaC(unittest.TestCase):
             )
             self.assertEqual(resultado["alto_em"], [])
             self.assertTrue(resultado["aviso"])
+            self.assertTrue(resultado["lupa_vedada"])
+            self.assertEqual(resultado["nao_avaliados"], [])
+            self.assertEqual(set(resultado["avaliacao"]), set(NUTRIENTES_ALTO_EM))
 
     def test_categoria_com_excecao_nao_ignora_valores_inconsistentes(self):
         valores = {
@@ -198,6 +237,34 @@ class TestGabaritoCategoriaC(unittest.TestCase):
 
         self.assertEqual(resultado["categoria_produto"], "outro")
         self.assertEqual(len(resultado["alto_em"]), 3)
+
+    def test_queijo_identifica_apenas_nutriente_ausente(self):
+        resultado = classificar_alto_em(
+        {
+            "acucares_adicionados": 0,
+            "gorduras_saturadas": 14,
+            "sodio": None,
+        },
+        "solido",
+        L,
+        categoria_produto="queijo",
+    )
+
+        self.assertEqual(resultado["alto_em"], [])
+        self.assertTrue(resultado["lupa_vedada"])
+        self.assertEqual(resultado["nao_avaliados"], ["sodio"])
+
+        self.assertIsNone(
+            resultado["avaliacao"]["sodio"]["acima_do_limite"]
+        )
+
+        self.assertFalse(
+            resultado["avaliacao"]["acucares_adicionados"]["acima_do_limite"]
+        )
+
+        self.assertTrue(
+            resultado["avaliacao"]["gorduras_saturadas"]["acima_do_limite"]
+        )
 
 
 class TestGabaritoCategoriaD(unittest.TestCase):

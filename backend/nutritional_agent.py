@@ -118,6 +118,7 @@ def _deterministic_nutrition_analysis(
     limites: dict | None = None,
 ) -> dict[str, Any]:
     tipo = dados_produto.get("tipo_alimento")
+
     if tipo not in {"liquido", "solido"}:
         return {
             "status": "confirmar_tipo",
@@ -126,13 +127,37 @@ def _deterministic_nutrition_analysis(
             "nao_avaliados": [],
             "inconsistencias": [],
             "avaliacao": {},
+            "lupa_vedada": False,
         }
+
     values = {
         "acucares_adicionados": dados_produto.get("acucares_adicionados_g"),
         "gorduras_saturadas": dados_produto.get("gorduras_saturadas_g"),
         "sodio": dados_produto.get("sodio_mg"),
     }
-    return classificar_alto_em(values, tipo, limites)
+
+    categoria_produto = (
+    dados_produto.get("categoria_produto")
+    or dados_produto.get("categoria")
+    or "outro"
+    )
+
+    # Compatibilidade com categorias genéricas do contrato legado.
+    categorias_genericas = {
+        "bebida": "outro",
+    }
+
+    categoria_produto = categorias_genericas.get(
+        str(categoria_produto).strip().lower(),
+        str(categoria_produto).strip().lower(),
+    )
+
+    return classificar_alto_em(
+        values,
+        tipo,
+        limites,
+        categoria_produto=categoria_produto,
+    )
 
 
 def _deterministic_classification(
@@ -153,6 +178,9 @@ def _deterministic_classification(
 
     if classificacao.get("alto_em"):
         return "EVITAR"
+
+    if classificacao.get("lupa_vedada"):
+        return "ATENCAO"
 
     if classificacao.get("nao_avaliados"):
         return "ATENCAO"
@@ -236,11 +264,19 @@ def nutritional_agent_node(state: AgentState) -> dict:
     )
     alto_em = classificacao_deterministica.get("alto_em", [])
     inconsistencias = classificacao_deterministica.get("inconsistencias", [])
+
+    aviso_anexo_xvi = classificacao_deterministica.get("aviso")
+
+    if aviso_anexo_xvi:
+        warnings = [aviso_anexo_xvi]
+    else:
+        warnings = []
+
     deterministic_tone = _deterministic_classification(
         dados_produto,
         classificacao_deterministica,
     )
-    warnings = list(inconsistencias)
+    warnings.extend(inconsistencias)
     warnings.extend(fallback_warnings)
 
     contem = dados_produto.get("alergicos_contem")
@@ -263,23 +299,56 @@ def nutritional_agent_node(state: AgentState) -> dict:
     llm_limit = _get_llm_call_limit()
     resultado: dict[str, Any]
 
+    regra_anexo_xvi = classificacao_deterministica.get("regra_anexo_xvi")
+
+    if classificacao_deterministica.get("lupa_vedada"):
+        if regra_anexo_xvi == "condicional":
+            texto_deterministico = (
+                "Os valores nutricionais foram comparados aos limites do Anexo XV. "
+                "Esta categoria está sujeita às condições previstas no Anexo XVI. "
+                "A aplicação da regra depende da composição do produto e dos "
+                "ingredientes adicionados. Portanto, o sistema não declara o selo "
+                "ALTO EM. Consulte os valores, os limites e o aviso normativo "
+                "para entender a avaliação."
+            )
+        else:
+            texto_deterministico = (
+                "Os valores nutricionais foram comparados aos limites do Anexo XV. "
+                "O produto está abrangido pela vedação prevista no Anexo XVI. "
+                "Portanto, o sistema não declara o selo ALTO EM. Consulte os "
+                "valores, os limites e o aviso normativo para entender a avaliação."
+            )
+    else:
+        alto_texto = (
+            ", ".join(alto_em)
+            if alto_em
+            else "nenhum dos limites avaliados"
+        )
+        texto_deterministico = (
+            "Análise determinística concluída. "
+            f"Classificação ALTO EM: {alto_texto}. "
+            "Os valores e limites foram obtidos do rótulo confirmado "
+            "e da norma IN 75/2020."
+        )
+
     if not matched_sources:
+        if classificacao_deterministica.get("lupa_vedada"):
+            draft_response = texto_deterministico
+        else:
+            draft_response = (
+            "Não há evidência suficiente nas fontes recuperadas para "
+            "sustentar uma explicação normativa completa. "
+            + texto_deterministico
+        )
+
         resultado = {
-            "draft_response": "Não há evidência suficiente nas fontes recuperadas para sustentar uma análise.",
+            "draft_response": draft_response,
             "classification_tone": deterministic_tone,
             "warnings": warnings,
-        }
+    }
     elif model is None:
-        alto_texto = ", ".join(alto_em) if alto_em else "nenhum dos limites avaliados"
         resultado = {
-            "draft_response": (
-                "Análise determinística concluída. "
-                f"Classificação ALTO EM: {alto_texto}. "
-                "Os valores e limites foram obtidos do rótulo confirmado e da norma IN 75/2020."
-                if alto_em
-                else "Análise determinística concluída. Nenhum dos limites avaliados "
-                "foi atingido pelos dados confirmados."
-            ),
+            "draft_response": texto_deterministico,
             "classification_tone": deterministic_tone,
             "warnings": warnings,
         }
@@ -292,13 +361,8 @@ def nutritional_agent_node(state: AgentState) -> dict:
             warnings.append(
                 "Limite de chamadas ao LLM atingido; a resposta foi preservada em modo determinístico."
             )
-            alto_texto = ", ".join(alto_em) if alto_em else "nenhum dos limites avaliados"
             resultado = {
-                "draft_response": (
-                    "Análise determinística concluída. "
-                    f"Classificação ALTO EM: {alto_texto}. "
-                    "Os valores foram obtidos do rótulo confirmado e da norma IN 75/2020."
-                ),
+                "draft_response": texto_deterministico,
                 "classification_tone": deterministic_tone,
                 "warnings": warnings,
             }
@@ -313,6 +377,18 @@ Dados confirmados do produto:
 
 Classificação determinística já calculada por código:
 {json.dumps(classificacao_deterministica, ensure_ascii=False)}
+
+REGRAS OBRIGATÓRIAS DO ANEXO XVI:
+
+- Se lupa_vedada for true, não afirme que o produto possui selo ALTO EM.
+- Não transforme valores acima dos limites em afirmação de que o produto recebeu a lupa.
+- Utilize os valores, limites e trechos normativos da avaliação para explicar
+  a composição nutricional.
+- Se regra_anexo_xvi for "condicional", explique que a aplicação da regra
+  depende da composição e dos ingredientes adicionados, conforme o aviso.
+- Se regra_anexo_xvi for "vedacao", explique a vedação prevista no Anexo XVI.
+- Não classifique como SAUDAVEL apenas porque alto_em está vazio.
+- O classification_tone deve respeitar a classificação determinística.
 
 Perfil do usuário:
 Diabético: {bool((state.get("user_profile") or {}).get("has_diabetes"))}

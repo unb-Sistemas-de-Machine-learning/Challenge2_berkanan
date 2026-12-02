@@ -157,14 +157,13 @@ def classificar_alto_em(
 ) -> dict[str, Any]:
     """Classifica o produto quanto ao ALTO EM.
 
-    Retorna `status = "confirmar_valores"` (sem classificar)
-    quando a leitura é inconsistente.
+    A avaliação dos nutrientes é realizada mesmo para categorias
+    abrangidas pelo Anexo XVI.
 
-    Categorias abrangidas pelo Anexo XVI recebem o tratamento
-    específico definido pela norma.
+    Para essas categorias, os valores são apresentados, mas o sistema
+    não declara o selo ALTO EM apenas com base nessa avaliação.
 
-    `alto` por nutriente: True, False ou None
-    (valor não lido, não avaliado).
+    Retorna status = "confirmar_valores" quando há inconsistências.
     """
 
     # 1. Validação do tipo de alimento.
@@ -181,11 +180,13 @@ def classificar_alto_em(
             )
 
     # 3. Verificação da categoria do produto.
-    # Categorias inválidas geram ValueError.
-    # Categorias válidas podem retornar uma exceção ou None.
     excecao_anexo_xvi = _verificar_excecao_anexo_xvi(
         categoria_produto
     )
+
+    # Indicador operacional: o sistema não deve declarar a lupa
+    # com base apenas na comparação nutricional.
+    lupa_vedada = excecao_anexo_xvi is not None
 
     # 4. Verificação de inconsistências nutricionais.
     inconsistencias = checar_consistencia(valores_100)
@@ -196,61 +197,75 @@ def classificar_alto_em(
         "fonte": FONTE,
         "inconsistencias": inconsistencias,
         "categoria_produto": categoria_produto,
+        "lupa_vedada": lupa_vedada,
     }
 
-    # 5. Valores inconsistentes exigem confirmação.
-    if inconsistencias:
-        return {
-            **resultado,
-            "status": "confirmar_valores",
-            "alto_em": [],
-            "nao_avaliados": list(NUTRIENTES_ALTO_EM),
-            "avaliacao": {},
-        }
-
-    # 6. Aplicação das exceções do Anexo XVI.
-    if excecao_anexo_xvi is not None:
-        return {
-            **resultado,
-            "status": "ok",
-            "alto_em": [],
-            "nao_avaliados": list(NUTRIENTES_ALTO_EM),
-            "avaliacao": {},
-            **excecao_anexo_xvi,
-        }
-
-    # 7. Regra original do Anexo XV.
-    # Para "outro", o comportamento permanece o mesmo.
+    # 5. Avaliação dos nutrientes pelo Anexo XV.
+    # A avaliação acontece inclusive para categorias do Anexo XVI.
     limites = limites or carregar_limites()
 
-    avaliacao = {}
+    avaliacao: dict[str, Any] = {}
 
     for nutriente in NUTRIENTES_ALTO_EM:
         limite = limites[(tipo, nutriente)]
         valor = valores_100.get(nutriente)
 
+        acima_do_limite = (
+            None
+            if valor is None
+            else valor + _TOLERANCIA >= limite.valor
+        )
+
         avaliacao[nutriente] = {
             "valor": valor,
             "limite": limite.valor,
             "unidade": limite.unidade,
-            "alto": (
-                None
-                if valor is None
-                else valor + _TOLERANCIA >= limite.valor
-            ),
+            "alto": acima_do_limite,
+            "acima_do_limite": acima_do_limite,
             "trecho_norma": limite.trecho,
             "origem_limite": limite.origem,
         }
 
+    # Apenas nutrientes sem valor informado são não avaliados.
+    nao_avaliados = [
+        nutriente
+        for nutriente, dados in avaliacao.items()
+        if dados["acima_do_limite"] is None
+    ]
+
+    # 6. Valores inconsistentes exigem confirmação.
+    # A avaliação permanece disponível, mas não gera classificação.
+    if inconsistencias:
+        return {
+            **resultado,
+            "status": "confirmar_valores",
+            "alto_em": [],
+            "nao_avaliados": nao_avaliados,
+            "avaliacao": avaliacao,
+        }
+
+    # 7. Categorias do Anexo XVI: mostrar a avaliação,
+    # mas não declarar ALTO EM.
+    if lupa_vedada:
+        return {
+            **resultado,
+            "status": "ok",
+            "alto_em": [],
+            "nao_avaliados": nao_avaliados,
+            "avaliacao": avaliacao,
+            **excecao_anexo_xvi,
+        }
+
+    # 8. Produtos sem exceção: regra normal do Anexo XV.
     return {
         **resultado,
         "status": "ok",
         "alto_em": [
-            n for n, a in avaliacao.items() if a["alto"]
+            nutriente
+            for nutriente, dados in avaliacao.items()
+            if dados["acima_do_limite"] is True
         ],
-        "nao_avaliados": [
-            n for n, a in avaliacao.items() if a["alto"] is None
-        ],
+        "nao_avaliados": nao_avaliados,
         "avaliacao": avaliacao,
     }
 
