@@ -22,9 +22,18 @@ RUN groupadd --gid 10001 appgroup && \
 COPY requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch && \
     pip install --no-cache-dir -r /app/requirements.txt
+ARG EMBEDDING_MODEL=intfloat/multilingual-e5-base
+ARG RERANKER_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+ARG PRELOAD_MODELS=true
 RUN mkdir -p /home/appuser/.cache/huggingface /home/appuser/.cache/sentence-transformers /home/appuser/.cache/chroma && \
-    (python3 -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2')" \
-     || echo "Aviso: falha no pre-download do modelo sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2; ele sera carregado sob demanda.") && \
+    if [ "${PRELOAD_MODELS}" = "true" ]; then \
+      (python3 -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('${EMBEDDING_MODEL}')" \
+       || echo "Aviso: falha no pre-download do modelo ${EMBEDDING_MODEL}; ele sera carregado sob demanda.") && \
+      if [ -n "${RERANKER_MODEL}" ]; then \
+        (python3 -c "from sentence_transformers import CrossEncoder; CrossEncoder('${RERANKER_MODEL}')" \
+         || echo "Aviso: falha no pre-download do reranker ${RERANKER_MODEL}; ele sera carregado sob demanda."); \
+      fi; \
+    fi && \
     chown -R appuser:appgroup /home/appuser/.cache
 
 COPY --chown=appuser:appgroup main.py graph.py schemas.py state.py coordinator.py comparison_agent.py verifier_agent.py nutritional_agent.py rotulagem.py database.py chroma_client.py ocr_extraction.py README.md test_api.sh /app/
