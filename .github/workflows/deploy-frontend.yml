@@ -1,0 +1,82 @@
+name: Deploy Frontend Azure Static Web Apps — Challenge 2 Berkanan
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "frontend/**"
+      - "infra/azure/staticwebapp.config.json"
+      - ".github/workflows/deploy-frontend.yml"
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "URL pública HTTPS da API FastAPI para o build Vite (VITE_API_BASE_URL)"
+        required: true
+        default: "https://berkanan-challenge-2.duckdns.org"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-frontend-azure
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy-frontend:
+    name: Build e Deploy Frontend (Azure Static Web Apps Free)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: azure-staging
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Verificar presença do frontend antes do deploy
+        id: check_fe
+        run: |
+          if [ -f frontend/package.json ]; then
+            echo "ready=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "ready=false" >> "${GITHUB_OUTPUT}"
+            if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+              echo "[ERRO] frontend/package.json ainda não foi entregue por R5." >&2
+              exit 1
+            fi
+            echo "[INFO] frontend/package.json ausente; deploy ignorado até a entrega de R5."
+          fi
+
+      - name: Validar e compilar frontend (lint, testes e build Vite)
+        if: steps.check_fe.outputs.ready == 'true'
+        env:
+          REQUIRE_FRONTEND: "1"
+          VITE_API_BASE_URL: ${{ inputs.api_base_url || 'https://berkanan-challenge-2.duckdns.org' }}
+        run: |
+          bash scripts/check_frontend.sh
+          cp infra/azure/staticwebapp.config.json frontend/dist/staticwebapp.config.json
+
+      - name: Verificar token do Azure Static Web Apps
+        if: steps.check_fe.outputs.ready == 'true'
+        env:
+          SWA_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+        run: |
+          if [ -z "${SWA_TOKEN}" ]; then
+            echo "[ERRO] Secret AZURE_STATIC_WEB_APPS_API_TOKEN ausente no Environment azure-staging." >&2
+            exit 1
+          fi
+
+      - name: Publicar bundle no Azure Static Web Apps (Free)
+        if: steps.check_fe.outputs.ready == 'true'
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: "upload"
+          app_location: "frontend/dist"
+          skip_app_build: true
