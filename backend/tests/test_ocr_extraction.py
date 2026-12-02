@@ -121,7 +121,99 @@ class TestOCRExtraction(unittest.TestCase):
         }
         chk = check_consistency(bad)
         self.assertFalse(chk["consistency_passed"])
+        self.assertTrue(chk["requires_user_confirmation"])
         self.assertTrue(any("açúcares totais" in e for e in chk["consistency_errors"]))
+
+    def test_consistency_check_fats_enabled_by_default_flags_real_error(self) -> None:
+        bad = {
+            "gorduras_totais_g": 5.0,
+            "gorduras_saturadas_g": 5.2,
+            "gorduras_trans_g": 0.6,
+        }
+        chk = check_consistency(bad)
+        self.assertFalse(chk["consistency_passed"])
+        self.assertTrue(chk["requires_user_confirmation"])
+        self.assertTrue(any("gorduras saturadas + trans" in e for e in chk["consistency_errors"]))
+
+    def test_consistency_check_fats_allows_in75_rounding_without_warning(self) -> None:
+        # Caso 1: gorduras totais declaradas como 0 (quantidade não significativa <= 0,5 g na IN 75)
+        non_significant = {
+            "gorduras_totais_g": 0.0,
+            "gorduras_saturadas_g": 0.3,
+            "gorduras_trans_g": 0.1,
+        }
+        chk_ns = check_consistency(non_significant)
+        self.assertTrue(chk_ns["consistency_passed"])
+        self.assertEqual(chk_ns["consistency_errors"], [])
+        self.assertTrue(chk_ns["requires_user_confirmation"])
+
+        # Caso 2: arredondamento independente entre gorduras totais (>= 10 g inteiro) e subfrações
+        rounded_label = {
+            "gorduras_totais_g": 10.0,
+            "gorduras_saturadas_g": 9.8,
+            "gorduras_trans_g": 0.6,
+        }
+        chk_round = check_consistency(rounded_label)
+        self.assertTrue(chk_round["consistency_passed"])
+        self.assertEqual(chk_round["consistency_errors"], [])
+        self.assertTrue(chk_round["requires_user_confirmation"])
+
+    def test_consistency_check_atwater_enabled_by_default(self) -> None:
+        # 4*(10 + 5) + 9*2 = 78 kcal; valor lido 500 kcal excede ±25% e ±25 kcal
+        divergent = {
+            "valor_energetico_kcal": 500.0,
+            "carboidratos_g": 10.0,
+            "proteinas_g": 5.0,
+            "gorduras_totais_g": 2.0,
+        }
+        chk_bad = check_consistency(divergent)
+        self.assertFalse(chk_bad["consistency_passed"])
+        self.assertTrue(chk_bad["requires_user_confirmation"])
+        self.assertTrue(any("Atwater" in e for e in chk_bad["consistency_errors"]))
+
+        # Dentro da tolerância de ±25 kcal em produto de baixa caloria (Atwater = 20 kcal, lido = 40 kcal)
+        low_kcal_ok = {
+            "valor_energetico_kcal": 40.0,
+            "carboidratos_g": 5.0,
+            "proteinas_g": 0.0,
+            "gorduras_totais_g": 0.0,
+        }
+        chk_low = check_consistency(low_kcal_ok)
+        self.assertTrue(chk_low["consistency_passed"])
+        self.assertEqual(chk_low["consistency_errors"], [])
+
+        # Dentro da tolerância de ±25% (Atwater = 230 kcal, lido = 220 kcal)
+        within_pct = {
+            "valor_energetico_kcal": 220.0,
+            "carboidratos_g": 25.0,
+            "proteinas_g": 10.0,
+            "gorduras_totais_g": 10.0,
+        }
+        chk_pct = check_consistency(within_pct)
+        self.assertTrue(chk_pct["consistency_passed"])
+        self.assertEqual(chk_pct["consistency_errors"], [])
+
+    def test_extract_label_fields_runs_extra_checks_by_default_without_blocking(self) -> None:
+        inconsistent_label = """
+        INFORMAÇÃO NUTRICIONAL
+        Porção: 30 g
+        100 g  30 g
+        Valor energético (kcal) 600 180
+        Carboidratos (g) 10 3
+        Proteínas (g) 5 1,5
+        Gorduras totais (g) 4 1,2
+        Gorduras saturadas (g) 6 1,8
+        Gorduras trans (g) 0 0
+        """
+        res = extract_label_fields(inconsistent_label)
+        # Não bloqueia: mantém os campos lidos e sinaliza avisos + confirmação obrigatória
+        self.assertEqual(res["valor_energetico_kcal"], 600.0)
+        self.assertEqual(res["gorduras_totais_g"], 4.0)
+        self.assertEqual(res["gorduras_saturadas_g"], 6.0)
+        self.assertFalse(res["consistency_passed"])
+        self.assertTrue(res["requires_user_confirmation"])
+        self.assertTrue(any("gorduras saturadas + trans" in e for e in res["consistency_errors"]))
+        self.assertTrue(any("Atwater" in e for e in res["consistency_errors"]))
 
     def test_normalizar_por_100g(self) -> None:
         self.assertEqual(normalizar_por_100g(4.5, 30.0), 15.0)

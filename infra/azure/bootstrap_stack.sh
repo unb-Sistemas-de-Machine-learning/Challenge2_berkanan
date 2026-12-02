@@ -83,8 +83,8 @@ else
   "${COMPOSE[@]}" build backend
 fi
 
-echo "=== 5. Verificando coleção ChromaDB (${CHROMA_COLLECTION:-base_conhecimento_v2}) ==="
-COLLECTION_NAME="${CHROMA_COLLECTION:-base_conhecimento_v2}"
+echo "=== 5. Verificando coleção ChromaDB (${CHROMA_COLLECTION:-base_conhecimento_v3}) ==="
+COLLECTION_NAME="${CHROMA_COLLECTION:-base_conhecimento_v3}"
 MODEL_CACHE_VOL="challenge2-berkanan-prod_model_cache"
 docker volume create "${MODEL_CACHE_VOL}" >/dev/null
 
@@ -119,7 +119,7 @@ if [[ "${FORCE_REINDEX}" == "1" || "${CHROMA_COUNT}" -eq 0 ]]; then
     -e CHROMA_HOST=chromadb \
     -e CHROMA_PORT=8000 \
     -e CHROMA_COLLECTION="${COLLECTION_NAME}" \
-    -e EMBEDDING_MODEL="${EMBEDDING_MODEL:-sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2}" \
+    -e EMBEDDING_MODEL="${EMBEDDING_MODEL:-intfloat/multilingual-e5-base}" \
     -e POSTGRES_HOST=postgres \
     -e POSTGRES_PORT=5432 \
     -e POSTGRES_DB="${POSTGRES_DB:-berkanan_prod}" \
