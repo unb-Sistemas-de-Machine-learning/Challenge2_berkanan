@@ -184,19 +184,81 @@ def validate_forbidden_tracked_files(repo_root: Path) -> list[str]:
     return errors
 
 
+def _is_placeholder_secret(matched_text: str) -> bool:
+    """Verifica se um trecho capturado contém marcador explícito de placeholder."""
+    lowered = matched_text.lower()
+    return any(marker in lowered for marker in PLACEHOLDER_MARKERS)
+
+
+def _find_secret_labels_in_line(line: str) -> list[str]:
+    """Retorna os rótulos de segredos encontrados na linha, ignorando placeholders no match."""
+    labels: list[str] = []
+    for label, pattern in SECRET_PATTERNS:
+        for match in pattern.finditer(line):
+            if not _is_placeholder_secret(match.group(0)):
+                labels.append(label)
+                break
+    return labels
+
+
 def scan_text_for_secrets(text: str, rel_path: str) -> list[str]:
     """Procura padrões de credenciais/chaves reais em conteúdo textual, ignorando placeholders."""
     findings: list[str] = []
     for line_no, line in enumerate(text.splitlines(), start=1):
-        lowered = line.lower()
-        if any(marker in lowered for marker in PLACEHOLDER_MARKERS):
+        for label in _find_secret_labels_in_line(line):
+            findings.append(
+                f"Possível credencial exposta ({label}) em '{rel_path}:{line_no}'."
+            )
+    return findings
+
+
+def scan_git_patch_for_secrets(patch_text: str) -> list[str]:
+    """Escaneia linhas adicionadas (+) em saída de `git log -p --format=commit:%H`."""
+    findings: list[str] = []
+    current_commit = ""
+    current_file = ""
+
+    for line in patch_text.splitlines():
+        if line.startswith("commit:"):
+            current_commit = line.split(":", 1)[1].strip()
+            current_file = ""
             continue
-        for label, pattern in SECRET_PATTERNS:
-            if pattern.search(line):
+        if line.startswith("+++ b/"):
+            current_file = line[6:].strip()
+            continue
+        if line.startswith("+++ /dev/null"):
+            current_file = ""
+            continue
+        if line.startswith("+") and not line.startswith("+++ "):
+            if not current_file or any(current_file.startswith(prefix) for prefix in IGNORED_SCAN_PREFIXES):
+                continue
+            commit_short = current_commit[:8] or "desconhecido"
+            for label in _find_secret_labels_in_line(line[1:]):
                 findings.append(
-                    f"Possível credencial exposta ({label}) em '{rel_path}:{line_no}'."
+                    f"Possível credencial exposta ({label}) no histórico do PR "
+                    f"(commit {commit_short}, arquivo '{current_file}')."
                 )
     return findings
+
+
+def validate_commit_history_secrets(repo_root: Path, base_ref: str) -> list[str]:
+    """Escaneia linhas adicionadas nos commits desde `base_ref` (mesmo que removidas depois)."""
+    cmd = ["git", "log", "-p", "--no-color", "--no-merges", "--format=commit:%H", f"{base_ref}..HEAD"]
+    proc = subprocess.run(
+        cmd,
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()
+        return [
+            f"Falha ao executar `{' '.join(cmd)}` (exit={proc.returncode}): {detail}. "
+            "Verifique se o ref base existe e se o checkout possui histórico completo (fetch-depth: 0)."
+        ]
+    return scan_git_patch_for_secrets(proc.stdout)
 
 
 def validate_no_secret_leaks(repo_root: Path) -> list[str]:
@@ -301,6 +363,21 @@ def main(argv: list[str] | None = None) -> int:
             _emit_error(err)
     else:
         print("  [OK] Nenhuma credencial ou chave privada detectada nos arquivos rastreados.")
+
+    if args.base_ref:
+        print(f"\n=== 5. Escaneando histórico de commits do PR contra '{args.base_ref}' em busca de segredos ===")
+        history_errors = validate_commit_history_secrets(repo_root, args.base_ref)
+        if history_errors:
+            all_errors.extend(history_errors)
+            for err in history_errors:
+                _emit_error(err)
+        else:
+            print(
+                f"  [OK] Nenhuma credencial vazada nas linhas adicionadas do histórico desde {args.base_ref}."
+            )
+    else:
+        print("\n=== 5. Escaneando histórico de commits do PR ===")
+        print("  [INFO] --base-ref não informado; checagem de histórico do PR ignorada.")
 
     if all_errors:
         print(

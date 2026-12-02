@@ -72,8 +72,67 @@ class TestSecretAndFileSafety(unittest.TestCase):
             self.assertEqual(len(findings), 1, msg=f"Esperava detecção para: {sample}")
 
     def test_ignores_example_placeholders(self):
-        sample = "GEMINI_API_KEY=" + "CHANGE_ME_" + "AIza" + "A" * 35
-        self.assertEqual(safety.scan_text_for_secrets(sample, "infra/azure/.env.prod.example"), [])
+        placeholder_google = "AIza" + "EXAMPLE_" + "A" * 27
+        placeholder_sk = "sk-" + "fake_placeholder_" + "0" * 10
+        for sample in (
+            f"GEMINI_API_KEY={placeholder_google}",
+            f"API_KEY={placeholder_sk}",
+        ):
+            self.assertEqual(
+                safety.scan_text_for_secrets(sample, "infra/azure/.env.prod.example"),
+                [],
+                msg=f"Não deveria acusar placeholder dentro do token: {sample}",
+            )
+
+    def test_detects_secret_even_when_line_has_example_comment_or_url(self):
+        fake_google_key = "AIza" + "A" * 35
+        for sample in (
+            f"GEMINI_API_KEY={fake_google_key}  # example",
+            f"GEMINI_API_KEY={fake_google_key}  # exemplo de uso",
+            f"ENDPOINT=https://example.com/?key={fake_google_key}",
+        ):
+            findings = safety.scan_text_for_secrets(sample, "backend/config.py")
+            self.assertEqual(len(findings), 1, msg=f"Esperava detecção para: {sample}")
+
+    def test_scan_git_patch_detects_secret_added_and_later_removed_in_history(self):
+        fake_google_key = "AIza" + "B" * 35
+        patch = "\n".join(
+            [
+                "commit:2222222222222222222222222222222222222222",
+                "diff --git a/backend/config.py b/backend/config.py",
+                "--- a/backend/config.py",
+                "+++ b/backend/config.py",
+                "@@ -1 +1 @@",
+                f"-GEMINI_API_KEY={fake_google_key}  # example",
+                "+GEMINI_API_KEY=",
+                "commit:1111111111111111111111111111111111111111",
+                "diff --git a/backend/config.py b/backend/config.py",
+                "--- /dev/null",
+                "+++ b/backend/config.py",
+                "@@ -0,0 +1 @@",
+                f"+GEMINI_API_KEY={fake_google_key}  # example",
+            ]
+        )
+        findings = safety.scan_git_patch_for_secrets(patch)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("11111111", findings[0])
+        self.assertIn("backend/config.py", findings[0])
+
+    def test_scan_git_patch_ignores_snapshots_and_placeholder_tokens(self):
+        fake_google_key = "AIza" + "C" * 35
+        placeholder_sk = "sk-" + "fake_placeholder_" + "0" * 10
+        patch = "\n".join(
+            [
+                "commit:3333333333333333333333333333333333333333",
+                "diff --git a/snapshots/backend/whatsapp-v0.1.0/main.py b/snapshots/backend/whatsapp-v0.1.0/main.py",
+                "+++ b/snapshots/backend/whatsapp-v0.1.0/main.py",
+                f"+KEY={fake_google_key}",
+                "diff --git a/infra/azure/.env.prod.example b/infra/azure/.env.prod.example",
+                "+++ b/infra/azure/.env.prod.example",
+                f"+API_KEY={placeholder_sk}",
+            ]
+        )
+        self.assertEqual(safety.scan_git_patch_for_secrets(patch), [])
 
     def test_forbidden_sensitive_paths_vs_allowed_examples(self):
         for forbidden in (".env", ".env.local", "infra/azure/.env.prod", "keys/cert.pem", "ssh/id_ed25519"):
