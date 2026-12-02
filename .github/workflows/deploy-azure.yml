@@ -108,22 +108,45 @@ jobs:
             "DEPLOY_PATH='${AZURE_DEPLOY_PATH}' TARGET_SHA='${TARGET_SHA}' FORCE_REINDEX='${FORCE_NUM}' USE_GHCR='${USE_GHCR_NUM}' bash -s" <<'REMOTE_EOF'
           set -euo pipefail
           cd "${DEPLOY_PATH}"
+          GHCR_REPO="ghcr.io/unb-sistemas-de-machine-learning/challenge2-backend"
           PREV_SHA="$(git rev-parse HEAD)"
           echo "[INFO] Commit anterior na VM: ${PREV_SHA}"
 
+          resolve_backend_sha() {
+            git log -n 1 --format=%H "$1" -- backend/
+          }
+
+          resolve_backend_image() {
+            local backend_sha
+            backend_sha="$(resolve_backend_sha "$1")"
+            if [[ -n "${backend_sha}" ]]; then
+              echo "${GHCR_REPO}:${backend_sha}"
+            else
+              echo "${GHCR_REPO}:prod"
+            fi
+          }
+
           rollback() {
-            echo "[ALERTA] Deploy falhou! Executando rollback para ${PREV_SHA}..." >&2
+            local prev_backend_sha prev_backend_image
             git checkout -f "${PREV_SHA}"
-            FORCE_REINDEX=0 USE_GHCR="${USE_GHCR}" bash infra/azure/bootstrap_stack.sh || true
+            prev_backend_sha="$(resolve_backend_sha "${PREV_SHA}")"
+            prev_backend_image="$(resolve_backend_image "${PREV_SHA}")"
+            echo "[ALERTA] Rollback para ${PREV_SHA} (backend=${prev_backend_sha:-n/a}, imagem=${prev_backend_image})..." >&2
+            FORCE_REINDEX=0 USE_GHCR="${USE_GHCR}" BACKEND_IMAGE="${prev_backend_image}" bash infra/azure/bootstrap_stack.sh || true
             exit 1
           }
           trap rollback ERR
 
           git fetch --prune origin
           git checkout -f "${TARGET_SHA}"
-          FORCE_REINDEX="${FORCE_REINDEX}" USE_GHCR="${USE_GHCR}" bash infra/azure/bootstrap_stack.sh
+          TARGET_BACKEND_SHA="$(resolve_backend_sha "${TARGET_SHA}")"
+          TARGET_BACKEND_IMAGE="$(resolve_backend_image "${TARGET_SHA}")"
+          echo "[INFO] Commit alvo: ${TARGET_SHA}"
+          echo "[INFO] Último commit em backend/: ${TARGET_BACKEND_SHA:-n/a}"
+          echo "[INFO] Imagem GHCR alvo: ${TARGET_BACKEND_IMAGE}"
+          FORCE_REINDEX="${FORCE_REINDEX}" USE_GHCR="${USE_GHCR}" BACKEND_IMAGE="${TARGET_BACKEND_IMAGE}" bash infra/azure/bootstrap_stack.sh
           trap - ERR
-          echo "[OK] Deploy concluído no commit ${TARGET_SHA}."
+          echo "[OK] Deploy concluído no commit ${TARGET_SHA} (imagem=${TARGET_BACKEND_IMAGE})."
           REMOTE_EOF
 
       - name: Remover chave SSH efêmera

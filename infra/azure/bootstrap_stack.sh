@@ -72,14 +72,19 @@ docker run --rm \
   postgres:16.4-bookworm \
   bash /work/migrations/migrate.sh
 
+echo "[INFO] Imagem do backend selecionada: ${BACKEND_IMAGE} (USE_GHCR=${USE_GHCR})"
 if [[ "${USE_GHCR}" == "1" ]]; then
   echo "=== 4. Obtendo imagem do backend (${BACKEND_IMAGE}) via GHCR ==="
-  if ! "${COMPOSE[@]}" pull backend; then
-    echo "[AVISO] Falha ao baixar ${BACKEND_IMAGE} do GHCR; executando fallback de build local..." >&2
+  if "${COMPOSE[@]}" pull backend; then
+    BACKEND_IMAGE_SOURCE="ghcr"
+  else
+    echo "[AVISO][GHCR-FALLBACK] Falha ao baixar ${BACKEND_IMAGE} do GHCR (verifique se a tag existe e se o pacote está público no GHCR); executando fallback de build local..." >&2
+    BACKEND_IMAGE_SOURCE="local-build-fallback"
     "${COMPOSE[@]}" build backend
   fi
 else
   echo "=== 4. Construindo imagem do backend localmente (USE_GHCR=${USE_GHCR}) ==="
+  BACKEND_IMAGE_SOURCE="local-build"
   "${COMPOSE[@]}" build backend
 fi
 
@@ -147,4 +152,4 @@ if data.get("status") != "healthy":
     sys.exit(1)
 '
 
-echo "[SUCESSO] Stack Azure operacional em https://${API_DOMAIN}"
+echo "[SUCESSO] Stack Azure operacional em https://${API_DOMAIN} (backend_image=${BACKEND_IMAGE}, origem=${BACKEND_IMAGE_SOURCE})"
