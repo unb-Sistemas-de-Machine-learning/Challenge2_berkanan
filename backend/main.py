@@ -123,9 +123,12 @@ def _build_telemetry_payload(
     final_state: dict[str, Any],
     response_time_ms: int,
 ) -> dict[str, Any]:
-    """Monta os parâmetros alinhados às colunas de metricas_requisicao (ADR-008 / 004_metricas.sql)."""
+    """Monta os parâmetros de telemetria alinhados ao PostgreSQL (ADR-008)."""
     config_verificador = _resolve_verifier_config(request)
-    tipo_operacao = _OPERATION_MAP.get(request.request_type, request.request_type)
+    tipo_operacao = _OPERATION_MAP.get(
+        request.request_type,
+        request.request_type,
+    )
 
     if request.versao_ocr:
         versao_ocr = request.versao_ocr
@@ -134,27 +137,59 @@ def _build_telemetry_payload(
     else:
         versao_ocr = "nenhum"
 
-    if "llm_calls" in final_state:
-        chamadas_llm = int(final_state.get("llm_calls", 0))
-    else:
-        base_llm_calls = 0 if request.request_type == "comparison" else 1
-        verifier_llm_calls = 1 if config_verificador == "C" else 0
-        chamadas_llm = base_llm_calls + verifier_llm_calls
+    # Quantidade real de tentativas aos provedores LLM.
+    chamadas_llm = int(final_state.get("llm_calls", 0) or 0)
 
-    if chamadas_llm == 0:
-        modelo_usado = "regras"
+    # Recupera os provedores e modelos efetivamente utilizados.
+    provedores = final_state.get("llm_providers_used") or []
+    modelos = final_state.get("llm_models_used") or []
+
+    # Compatibilidade com os campos singulares do estado.
+    if not provedores and final_state.get("llm_provider_used"):
+        provedores = [final_state["llm_provider_used"]]
+
+    if not modelos and final_state.get("llm_model_used"):
+        modelos = [final_state["llm_model_used"]]
+
+    identificacoes = []
+
+    for indice in range(max(len(provedores), len(modelos))):
+        provedor = (
+            str(provedores[indice])
+            if indice < len(provedores) else ""
+        )
+        modelo = (
+            str(modelos[indice])
+            if indice < len(modelos) else ""
+        )
+
+        identificacao = ":".join(
+            parte for parte in (provedor, modelo) if parte
+        )
+
+        if identificacao and identificacao not in identificacoes:
+            identificacoes.append(identificacao)
+
+    if identificacoes:
+        modelo_usado = ",".join(identificacoes)[:50]
+    elif chamadas_llm > 0:
+        modelo_usado = "llm_sem_sucesso"
     else:
-        llm_model = os.getenv("LLM_MODEL", "not_configured")
-        llm_provider = os.getenv("LLM_PROVIDER", "gemini")
-        modelo_usado = (llm_provider if llm_model == "not_configured" else llm_model)[:50]
+        modelo_usado = "regras"
 
     verification_passed = final_state.get("verification_passed", True)
     verification_errors = final_state.get("verification_errors", []) or []
     tone = final_state.get("classification_tone", "INCONCLUSIVO")
 
-    falha_leitura = (tone == "ERRO") or (request.enable_verifier and not verification_passed)
-    tipo_falha = "; ".join(str(e) for e in verification_errors)[:100] if falha_leitura and verification_errors else (
-        "erro_orquestracao" if tone == "ERRO" else None
+    falha_leitura = (
+        tone == "ERRO"
+        or (request.enable_verifier and not verification_passed)
+    )
+
+    tipo_falha = (
+        "; ".join(str(e) for e in verification_errors)[:100]
+        if falha_leitura and verification_errors
+        else ("erro_orquestracao" if tone == "ERRO" else None)
     )
 
     return {
@@ -285,6 +320,8 @@ async def analyze(request: AnalysisRequest):
         "enable_verifier": request.enable_verifier,
         "verifier_mode": request.verifier_mode,
         "llm_calls": 0,
+        "llm_providers_used": [],
+        "llm_models_used": [],
         "text_query": text_query,
         "image_base64": request.image_base64,
         "product_ids": request.product_ids,

@@ -24,17 +24,20 @@ services:
       ENABLE_CROSS_ENCODER: ${ENABLE_CROSS_ENCODER:-true}
       LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
       LLM_MODEL: ${LLM_MODEL:-not_configured}
-      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-not_configured}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      FALLBACK_BASE_URL: ${FALLBACK_BASE_URL:-}
-      FALLBACK_API_KEY: ${FALLBACK_API_KEY:-}
+
+      LLM_FALLBACK_ENABLED: ${LLM_FALLBACK_ENABLED:-false}
+      LLM_FALLBACK_PROVIDER: ${LLM_FALLBACK_PROVIDER:-ollama}
+      LLM_FALLBACK_MODEL: ${LLM_FALLBACK_MODEL:-not_configured}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-180}
       ENABLE_VERIFIER_DEFAULT: ${ENABLE_VERIFIER_DEFAULT:-true}
       MAX_LLM_CALLS_PER_RESPONSE: ${MAX_LLM_CALLS_PER_RESPONSE:-2}
       MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-307200}
       OCR_ENGINE: ${OCR_ENGINE:-not_configured}
       RAG_WARMUP_TIMEOUT_SECONDS: ${RAG_WARMUP_TIMEOUT_SECONDS:-20}
     ports:
-      - "${BACKEND_HOST_BIND:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
+      - "${BACKEND_HOST_BIND:-127.0.0.1}:${BACKEND_HOST_PORT:-8003}:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -64,7 +67,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-berkanan_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_only_change_me}
     ports:
-      - "${POSTGRES_HOST_BIND:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_HOST_BIND:-127.0.0.1}:${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./migrations/001_fontes.sql:/docker-entrypoint-initdb.d/001_fontes.sql:ro
@@ -97,7 +100,7 @@ services:
       PERSIST_DIRECTORY: /chroma/chroma
       ANONYMIZED_TELEMETRY: "FALSE"
     ports:
-      - "${CHROMA_HOST_BIND:-127.0.0.1}:${CHROMA_HOST_PORT:-8001}:8000"
+      - "127.0.0.1:8001:8000"
     volumes:
       - chroma_data:/chroma/chroma
     healthcheck:

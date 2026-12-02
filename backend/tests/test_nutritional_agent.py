@@ -2,6 +2,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import nutritional_agent
+
 from nutritional_agent import (
     AVISO_SAUDAVEL,
     _deterministic_classification,
@@ -403,7 +405,21 @@ class TestNutritionalAgentDeterministicTone(unittest.TestCase):
         with (
             patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
             patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
-            patch("nutritional_agent._get_gemini_model", return_value=model),
+            patch(
+                "nutritional_agent.generate_text",
+                side_effect=lambda prompt: (
+                    prompts.append(prompt)
+                    or SimpleNamespace(
+                        text=(
+                            '{"draft_response":"Resposta baseada na fonte.",'
+                            '"classification_tone":"INCONCLUSIVO","warnings":[]}'
+                        ),
+                        provider="gemini",
+                        model="test-model",
+                        attempts=1,
+                    )
+                ),
+            ),
             patch(
                 "nutritional_agent.query_knowledge_base",
                 return_value=[
@@ -454,29 +470,54 @@ class TestNutritionalAgentDeterministicTone(unittest.TestCase):
 
         self.assertFalse(any("ALÉRGICOS" in warning for warning in result["warnings"]))
 
-    @patch("nutritional_agent.database.get_limites_rotulagem", return_value=[])
-    @patch("nutritional_agent._get_gemini_model", return_value=None)
-    @patch("nutritional_agent.query_knowledge_base", return_value=[])
-    @patch("nutritional_agent.socket.create_connection")
-    def test_qa_without_product_and_sources_declares_insufficient_evidence(
-        self,
-        _create_connection,
-        _query_knowledge_base,
-        _get_gemini_model,
-        _get_limits,
-    ):
-        result = nutritional_agent_node({
-            "request_type": "qa",
-            "text_query": "Pergunta sem cobertura.",
-            "extracted_ocr_data": None,
-            "llm_calls": 0,
-        })
+    def test_qa_without_product_and_sources_declares_insufficient_evidence(self):
+        with (
+            patch(
+                "nutritional_agent.database.get_limites_rotulagem",
+                return_value=[],
+            ),
+            patch(
+                "nutritional_agent.query_knowledge_base",
+                return_value=[],
+            ),
+            patch("nutritional_agent.socket.create_connection"),
+            patch("nutritional_agent.generate_text") as generate_text_mock,
+        ):
+            generate_text_mock.return_value = SimpleNamespace(
+                text=(
+                    '{"draft_response":"Resposta geral sem fontes oficiais.",'
+                    '"classification_tone":"INCONCLUSIVO","warnings":[]}'
+                ),
+                provider="gemini",
+                model="test-model",
+                attempts=1,
+            )
 
-        self.assertEqual(result["classification_tone"], "INCONCLUSIVO")
+            result = nutritional_agent_node({
+                "request_type": "qa",
+                "text_query": "Pergunta sem cobertura.",
+                "extracted_ocr_data": None,
+                "llm_calls": 0,
+            })
+
+        generate_text_mock.assert_called_once()
+
+        prompt = generate_text_mock.call_args.args[0]
+
         self.assertIn(
-            "não há evidência suficiente",
-            result["draft_response"].lower(),
+            "Nenhuma fonte oficial foi recuperada pelo RAG.",
+            prompt,
         )
+        self.assertEqual(
+            result["classification_tone"],
+            "INCONCLUSIVO",
+        )
+        self.assertEqual(
+            result["draft_response"],
+            "Resposta geral sem fontes oficiais.",
+        )
+        self.assertEqual(result["llm_calls"], 1)
+        self.assertEqual(result["llm_providers_used"], ["gemini"])
 
     @patch("nutritional_agent.query_knowledge_base")
     def test_ocr_analysis_without_tipo_still_requires_tipo(

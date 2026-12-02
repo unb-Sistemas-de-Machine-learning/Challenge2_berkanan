@@ -11,7 +11,14 @@ class TestTelemetryPayload(unittest.TestCase):
     def test_config_a_ocr_defaults(self):
         with patch.dict("os.environ", {"OCR_ENGINE": "nao_configurado"}):
             req = AnalysisRequest(request_type="ocr_analysis", enable_verifier=False)
-            state = {"classification_tone": "SAUDAVEL", "verification_passed": True, "verification_errors": []}
+            state = {
+                "llm_calls": 1,
+                "llm_providers_used": ["gemini"],
+                "llm_models_used": ["test-model"],
+                "classification_tone": "SAUDAVEL",
+                "verification_passed": True,
+                "verification_errors": [],
+            }
             payload = _build_telemetry_payload(req, state, 145)
 
         self.assertEqual(payload["tipo_operacao"], "extracao_ocr")
@@ -29,7 +36,14 @@ class TestTelemetryPayload(unittest.TestCase):
             verifier_mode="rules",
             id_questao_teste="D02",
         )
-        state = {"classification_tone": "ATENCAO", "verification_passed": True, "verification_errors": []}
+        state = {
+            "llm_calls": 0,
+            "llm_providers_used": [],
+            "llm_models_used": [],
+            "classification_tone": "ATENCAO",
+            "verification_passed": True,
+            "verification_errors": [],
+        }
         payload = _build_telemetry_payload(req, state, 82)
 
         self.assertEqual(payload["tipo_operacao"], "comparacao_produtos")
@@ -50,9 +64,14 @@ class TestTelemetryPayload(unittest.TestCase):
             versao_ocr="tesseract",
         )
         state = {
+            "llm_calls": 2,
+            "llm_providers_used": ["gemini", "gemini"],
+            "llm_models_used": ["test-model", "test-model"],
             "classification_tone": "ERRO",
             "verification_passed": False,
-            "verification_errors": ["V02: Resposta sem fontes documentais."],
+            "verification_errors": [
+                "V02: Resposta sem fontes documentais."
+            ],
         }
         payload = _build_telemetry_payload(req, state, 1230)
 
@@ -65,6 +84,49 @@ class TestTelemetryPayload(unittest.TestCase):
         self.assertTrue(payload["falha_leitura"])
         self.assertEqual(payload["tipo_falha"], "V02: Resposta sem fontes documentais.")
 
+    def test_ollama_fallback_records_provider_and_model(self):
+        req = AnalysisRequest(
+            request_type="qa",
+            enable_verifier=False,
+        )
+        state = {
+            "llm_calls": 2,
+            "llm_providers_used": ["ollama"],
+            "llm_models_used": ["deepseek-r1:7b"],
+            "classification_tone": "INCONCLUSIVO",
+            "verification_passed": True,
+            "verification_errors": [],
+        }
+
+        payload = _build_telemetry_payload(req, state, 950)
+
+        self.assertEqual(payload["chamadas_llm"], 2)
+        self.assertEqual(
+            payload["modelo_usado"],
+            "ollama:deepseek-r1:7b",
+        )
+
+    def test_multiple_providers_are_recorded(self):
+        req = AnalysisRequest(
+            request_type="qa",
+            enable_verifier=False,
+        )
+        state = {
+            "llm_calls": 2,
+            "llm_providers_used": ["gemini", "ollama"],
+            "llm_models_used": ["gemini-test", "deepseek-r1:7b"],
+            "classification_tone": "INCONCLUSIVO",
+            "verification_passed": True,
+            "verification_errors": [],
+        }
+
+        payload = _build_telemetry_payload(req, state, 1200)
+
+        self.assertEqual(payload["chamadas_llm"], 2)
+        self.assertEqual(
+            payload["modelo_usado"],
+            "gemini:gemini-test,ollama:deepseek-r1:7b",
+        )
 
 if __name__ == "__main__":
     unittest.main()

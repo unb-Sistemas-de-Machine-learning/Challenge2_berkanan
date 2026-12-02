@@ -2,7 +2,7 @@ schema_version: "1.0"
 manifest_type: "mlops_runtime_configuration"
 project: "Challenge 2 Berkanan"
 maintained_by: "Equipe Berkanan (R1 a R7 — Governança MLOps R7)"
-last_updated: "2026-11-25"
+last_updated: "2026-12-02"
 
 configuration:
   config_id: "cfg-main-staging-ready-2026-11-25"
@@ -33,15 +33,25 @@ llm:
   primary_provider: "gemini"
   primary_model_name: "not_configured (aguardando fechamento do benchmark #17/#22)"
   primary_model_version: "not_configured"
-  fallback_provider: "not_configured"
-  fallback_model_name: "not_configured (ferramenta de comparacao no PR #44 / issue #22)"
+
+  fallback_provider: "ollama"
+  fallback_model_name: "not_configured (pendente de seleção e benchmark)"
+  fallback_model_version: "not_configured"
+  fallback_base_url: "not_configured (pendente de definição da topologia)"
+  fallback_activation_condition: "gemini_quota_exhausted_only"
+
+  fallback_enabled: true
   vision_fallback_enabled: false
+
   max_llm_calls_per_response: 2
+
   inference_parameters:
     temperature: 0.0
     max_output_tokens: "not_configured"
     top_p: "not_configured"
     top_k: "not_configured"
+
+  adr_reference: "docs/adr/adr_010.md (PROPOSTO)"
 
 prompts:
   registry_path: "mlops/prompts/"

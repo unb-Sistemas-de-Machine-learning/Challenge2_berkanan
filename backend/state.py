@@ -18,3 +18,7 @@ class AgentState(TypedDict):
     classification_tone: str
     verification_passed: bool
     verification_errors: List[str]
+    llm_provider_used: Optional[str]
+    llm_model_used: Optional[str]
+    llm_providers_used: List[str]
+    llm_models_used: List[str]

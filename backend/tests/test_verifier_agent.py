@@ -1,7 +1,7 @@
 
 import unittest
 from unittest.mock import Mock, patch
-
+from llm_provider import LLMResponse, LLMProviderError
 from verifier_agent import verifier_agent_llm_node, verifier_agent_node
 
 
@@ -127,23 +127,26 @@ class TestVerifierAgent(unittest.TestCase):
         )
 
     @patch.dict("os.environ", {
-        "GEMINI_API_KEY": "test-api-key",
-        "LLM_MODEL": "test-model",
         "MAX_LLM_CALLS_PER_RESPONSE": "2",
     })
-    @patch("verifier_agent._gemini_client")
-    def test_llm_verifier_accepts_only_exact_sim(self, gemini_client):
+    @patch("verifier_agent.generate_text")
+    def test_llm_verifier_accepts_only_exact_sim(self, generate_text):
         cases = [
             ("SIM", True),
             ("NAO", False),
             ("SIM, mas...", False),
             ("NÃO SIM", False),
         ]
+
         for text, passed in cases:
             with self.subTest(text=text):
-                client = Mock()
-                client.models.generate_content.return_value.text = text
-                gemini_client.return_value = client
+                generate_text.return_value = LLMResponse(
+                    text=text,
+                    provider="gemini",
+                    model="test-model",
+                    attempts=1,
+                )
+
                 state = dict(self.state)
                 state["llm_calls"] = 0
 
@@ -151,17 +154,17 @@ class TestVerifierAgent(unittest.TestCase):
 
                 self.assertEqual(result["verification_passed"], passed)
                 self.assertEqual(result["llm_calls"], 1)
+                self.assertEqual(result["llm_providers_used"], ["gemini"])
+                self.assertEqual(result["llm_models_used"], ["test-model"])
 
-    @patch.dict("os.environ", {
-        "GEMINI_API_KEY": "test-api-key",
-        "LLM_MODEL": "test-model",
-        "MAX_LLM_CALLS_PER_RESPONSE": "2",
-    })
-    @patch("verifier_agent._gemini_client")
-    def test_llm_verifier_exception_increments_attempt(self, gemini_client):
-        client = Mock()
-        client.models.generate_content.side_effect = RuntimeError("timeout")
-        gemini_client.return_value = client
+
+    @patch("verifier_agent.generate_text")
+    def test_llm_verifier_exception_increments_attempt(self, generate_text):
+        generate_text.side_effect = LLMProviderError(
+            "timeout",
+            attempts=1,
+        )
+
         state = dict(self.state)
         state["llm_calls"] = 0
 
@@ -170,22 +173,23 @@ class TestVerifierAgent(unittest.TestCase):
         self.assertFalse(result["verification_passed"])
         self.assertEqual(result["llm_calls"], 1)
         self.assertTrue(
-            any("Falha ao executar" in error for error in result["verification_errors"])
+            any(
+                "Falha ao executar" in error
+                for error in result["verification_errors"]
+            )
         )
 
     @patch.dict("os.environ", {
-        "GEMINI_API_KEY": "test-api-key",
-        "LLM_MODEL": "test-model",
         "MAX_LLM_CALLS_PER_RESPONSE": "1",
     })
-    @patch("verifier_agent._gemini_client")
-    def test_llm_verifier_respects_call_limit(self, gemini_client):
+    @patch("verifier_agent.generate_text")
+    def test_llm_verifier_respects_call_limit(self, generate_text):
         state = dict(self.state)
         state["llm_calls"] = 1
 
         result = verifier_agent_llm_node(state)
 
-        gemini_client.assert_not_called()
+        generate_text.assert_not_called()
         self.assertFalse(result["verification_passed"])
         self.assertEqual(result["llm_calls"], 1)
 

@@ -36,7 +36,7 @@ RUN mkdir -p /home/appuser/.cache/huggingface /home/appuser/.cache/sentence-tran
     fi && \
     chown -R appuser:appgroup /home/appuser/.cache
 
-COPY --chown=appuser:appgroup main.py graph.py schemas.py state.py coordinator.py comparison_agent.py verifier_agent.py nutritional_agent.py rotulagem.py database.py chroma_client.py ocr_extraction.py README.md test_api.sh /app/
+COPY --chown=appuser:appgroup main.py graph.py schemas.py state.py coordinator.py comparison_agent.py verifier_agent.py nutritional_agent.py rotulagem.py database.py chroma_client.py ocr_extraction.py llm_provider.py README.md test_api.sh /app/
 
 USER appuser
 

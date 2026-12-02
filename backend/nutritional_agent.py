@@ -1,3 +1,4 @@
+from llm_provider import generate_text, LLMProviderError
 import json
 import logging
 import os
@@ -268,60 +269,73 @@ def nutritional_agent_node(state: AgentState) -> dict:
         "O sistema é informativo e não substitui médico, nutricionista ou prescrição."
     )
 
-    model = _get_gemini_model()
     llm_limit = _get_llm_call_limit()
+    llm_providers_used = list(state.get("llm_providers_used", []))
+    llm_models_used = list(state.get("llm_models_used", []))
+
     resultado: dict[str, Any]
 
-    if not matched_sources:
-        resultado = {
-            "draft_response": "Não há evidência suficiente nas fontes recuperadas para sustentar uma análise.",
-            "classification_tone": deterministic_tone,
-            "warnings": warnings,
-        }
-    elif model is None:
-        alto_texto = ", ".join(alto_em) if alto_em else "nenhum dos limites avaliados"
+    if not matched_sources and not is_qa_without_product:
         resultado = {
             "draft_response": (
-                "Análise determinística concluída. "
-                f"Classificação ALTO EM: {alto_texto}. "
-                "Os valores e limites foram obtidos do rótulo confirmado e da norma IN 75/2020."
-                if alto_em
-                else "Análise determinística concluída. Nenhum dos limites avaliados "
-                "foi atingido pelos dados confirmados."
+                "Não há evidência suficiente nas fontes recuperadas "
+                "para sustentar uma análise."
             ),
             "classification_tone": deterministic_tone,
             "warnings": warnings,
         }
+
+    elif llm_calls >= llm_limit:
+        logger.warning(
+            "Limite de chamadas ao LLM atingido (%s); "
+            "chamada do agente nutricional ignorada.",
+            llm_limit,
+        )
+        warnings.append(
+            "Limite de chamadas ao LLM atingido; "
+            "a resposta foi preservada em modo determinístico."
+        )
+
+        alto_texto = (
+            ", ".join(alto_em)
+            if alto_em
+            else "nenhum dos limites avaliados"
+        )
+        resultado = {
+            "draft_response": (
+                "Análise determinística concluída. "
+                f"Classificação ALTO EM: {alto_texto}. "
+                "Os valores foram obtidos do rótulo confirmado "
+                "e da norma IN 75/2020."
+            ),
+            "classification_tone": deterministic_tone,
+            "warnings": warnings,
+        }
+
     else:
-        if llm_calls >= llm_limit:
-            logger.warning(
-                "Limite de chamadas ao LLM atingido (%s); chamada do agente nutricional ignorada.",
-                llm_limit,
+        classificacao_prompt = (
+            "Classificação determinística já calculada por código:\n"
+            f"{json.dumps(classificacao_deterministica, ensure_ascii=False)}"
+            if has_product_data
+            else (
+                "Classificação determinística não aplicável: "
+                "pergunta sem dados de produto."
             )
-            warnings.append(
-                "Limite de chamadas ao LLM atingido; a resposta foi preservada em modo determinístico."
+        )
+
+        contexto_prompt = (
+            f"Contexto oficial recuperado:\n{contexto}"
+            if matched_sources
+            else (
+                "Nenhuma fonte oficial foi recuperada pelo RAG. "
+                "Responda somente com conhecimento geral confiável. "
+                "Não invente fontes, documentos, normas ou citações. "
+                "Se não tiver segurança para responder, informe a limitação."
             )
-            alto_texto = ", ".join(alto_em) if alto_em else "nenhum dos limites avaliados"
-            resultado = {
-                "draft_response": (
-                    "Análise determinística concluída. "
-                    f"Classificação ALTO EM: {alto_texto}. "
-                    "Os valores foram obtidos do rótulo confirmado e da norma IN 75/2020."
-                ),
-                "classification_tone": deterministic_tone,
-                "warnings": warnings,
-            }
-        else:
-            llm_calls += 1
-            classificacao_prompt = (
-                "Classificação determinística já calculada por código:\n"
-                f"{json.dumps(classificacao_deterministica, ensure_ascii=False)}"
-                if has_product_data
-                else "Classificação determinística não aplicável: pergunta sem dados de produto."
-            )
-            prompt = f"""
-Contexto oficial recuperado:
-{contexto}
+        )
+
+        prompt = f"""
+{contexto_prompt}
 
 Dados confirmados do produto:
 {json.dumps(dados_produto, ensure_ascii=False)}
@@ -332,34 +346,65 @@ Perfil do usuário:
 Diabético: {bool((state.get("user_profile") or {}).get("has_diabetes"))}
 Hipertenso: {bool((state.get("user_profile") or {}).get("has_hypertension"))}
 
-Gere uma explicação somente baseada no contexto oficial e nos dados confirmados.
+Gere uma explicação clara e objetiva.
 Não calcule nem invente valores nutricionais.
+Não atribua informações a fontes que não foram recuperadas.
 Responda apenas JSON válido com:
 - draft_response: explicação clara
-- classification_tone: SAUDAVEL, ATENCAO ou EVITAR
+- classification_tone: SAUDAVEL, ATENCAO, EVITAR ou INCONCLUSIVO
 - warnings: lista de avisos
 """
-            try:
-                gemini_started_at = time.perf_counter()
-                response = model.models.generate_content(
-                    model=os.getenv("LLM_MODEL", "").strip(),
-                    contents=prompt,
-                )
-                gemini_elapsed_ms = int((time.perf_counter() - gemini_started_at) * 1000)
-                print(f"-> Gemini: chamada concluida em {gemini_elapsed_ms} ms")
-                texto_limpo = (response.text or "").strip()
-                if texto_limpo.startswith("```"):
-                    texto_limpo = texto_limpo.strip("`")
-                    if texto_limpo.lower().startswith("json"):
-                        texto_limpo = texto_limpo[4:].strip()
-                resultado = json.loads(texto_limpo)
-            except Exception as exc:
-                logger.warning("Falha ao processar resposta Gemini: %s", exc)
-                resultado = {
-                    "draft_response": "Não foi possível gerar uma explicação com o LLM. Os dados determinísticos foram preservados.",
-                    "classification_tone": deterministic_tone,
-                    "warnings": warnings,
-                }
+
+        try:
+            started_at = time.perf_counter()
+
+            llm_response = generate_text(prompt)
+
+            elapsed_ms = int((time.perf_counter() - started_at) * 1000)
+            llm_calls += llm_response.attempts
+
+            llm_providers_used.append(llm_response.provider)
+            llm_models_used.append(llm_response.model)
+
+            print(
+                f"-> LLM ({llm_response.provider}): "
+                f"chamada concluída em {elapsed_ms} ms"
+            )
+
+            texto_limpo = llm_response.text.strip()
+
+            if texto_limpo.startswith("```"):
+                texto_limpo = texto_limpo.strip("`")
+                if texto_limpo.lower().startswith("json"):
+                    texto_limpo = texto_limpo[4:].strip()
+
+            resultado = json.loads(texto_limpo)
+
+        except LLMProviderError as exc:
+            llm_calls += exc.attempts
+            logger.warning("Falha nos provedores LLM: %s", exc)
+
+            resultado = {
+                "draft_response": (
+                    "Não foi possível gerar uma explicação com o LLM. "
+                    "Os dados determinísticos foram preservados."
+                ),
+                "classification_tone": deterministic_tone,
+                "warnings": warnings,
+            }
+
+        except Exception as exc:
+            logger.warning("Falha ao processar resposta do LLM: %s", exc)
+
+            resultado = {
+                "draft_response": (
+                    "Não foi possível processar a resposta do LLM. "
+                    "Os dados determinísticos foram preservados."
+                ),
+                "classification_tone": deterministic_tone,
+                "warnings": warnings,
+            }
+
 
     tone = resultado.get("classification_tone")
     if tone not in {"SAUDAVEL", "ATENCAO", "EVITAR", "INCONCLUSIVO", "ERRO"}:
@@ -397,4 +442,6 @@ Responda apenas JSON válido com:
         "rag_context": [item["text"] for item in matched_sources if item.get("text")],
         "matched_sources": matched_sources,
         "llm_calls": llm_calls,
+        "llm_providers_used": llm_providers_used,
+        "llm_models_used": llm_models_used,
     }

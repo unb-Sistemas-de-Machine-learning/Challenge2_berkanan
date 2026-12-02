@@ -1,0 +1,74 @@
+[
+    {
+        "modelo": "qwen2.5:3b",
+        "id": "Q01",
+        "tempo_segundos": 10.31,
+        "eval_count": 514,
+        "done_reason": "stop",
+        "resposta": "O sódio (Na) é um elemento químico essencial para os organismos humanos e animais em pequenas quantidades. Embora seja necessário para várias funções vitais, o consumo excessivo de sódio pode levar a problemas de saúde.\n\n**Função do Sódio nos Alimentos:**\n\nO sódio é um mineral que ocorre naturalmente na natureza e está presente em muitos alimentos. Ele desempenha vários papéis importantes no corpo humano:\n\n1. **Conduz Corrente Elétrica:** O sódio ajuda a manter o equilíbrio de eletricidade entre as células, que é crucial para várias funções do sistema nervoso.\n\n2. **Regulação da Pressão Sanguínea:** A pressão arterial depende em parte da quantidade de água e sal (incluindo sódio) no corpo. O sódio ajuda a manter o nível adequado de eletricidade na superfície das células, que é importante para controlar a pressão arterial.\n\n3. **Regulação do pH:** Ajuda a manter um equilíbrio adequado de ácido e base no corpo (pH).\n\n**Função nos Alimentos:**\n\nEm alimentos, o sódio pode ser encontrado tanto em forma livre quanto incorporado em sais como sal marinho ou cálcio-sódio. Em geral, os alimentos processados contêm mais sódio do que aqueles não processados.\n\n**Riscos do Consumo Excessivo de Sódio:**\n\n1. **Hipertensão:** O consumo excessivo de sódio pode aumentar a pressão arterial, o que é um fator importante para desenvolver hipertensão (pressão alta). A hipertensão prolongada pode levar ao dano aos vasos sanguíneos e à doença cardiovascular.\n\n2. **Doença Renal:** O consumo excessivo de sal também está associado a uma maior probabilidade de doenças renais, incluindo insuficiência renal crônica.\n\nÉ importante notar que o consumo diário recomendado de sódio varia dependendo da idade e do estado geral de saúde. Em geral, as recomendações sugerem um consumo diário de até 2300 mg (aproximadamente 1 teaspoon de sal) para adultos saudáveis.",
+        "erro": null
+    },
+    {
+        "modelo": "qwen2.5:3b",
+        "id": "Q06",
+        "tempo_segundos": 11.16,
+        "eval_count": 572,
+        "done_reason": "stop",
+        "resposta": "O consumo excessivo de sódio (sal) no dietário é um dos principais fatores associados à hipertensão, ou aumento da pressão arterial. Este fenômeno ocorre por meio de vários processos fisiológicos e bioquímicos que envolvem o sistema renin-angiotensina-renovação (RAS) do corpo.\n\n1. **Sódio na Dieta**: O sódio é um mineral essencial para a vida, sendo necessário em pequenas quantidades no organismo humano. No entanto, quando consumido em excesso, pode levar ao aumento da pressão arterial.\n\n2. **Ação sobre o Sistema Renin-Angiotensina-Renovação (RAS)**: O sódio é um dos principais fatores que estimula a produção de renina pelo tecido renal. A renina então inibe uma proteína chamada angiotensina-convertase, resultando na formação do ácido lisínico e da angiotensina I.\n\n3. **Formação de Angiotensina II**: O ácido lisínico é convertido em angiotensina II por um enzima conhecida como ácido lisínico convertase (ACE). A angiotensina II é uma hormona que causa a contração das veias e arteriolas, o que aumenta a pressão arterial.\n\n4. **Ação sobre as Vais**: Além disso, o sódio também pode estimular a produção de aldosterona pelo hipotálamo (parte do cérebro responsável pela regulação da hidratação). A aldosterona é uma hormona que aumenta a retenção de água no corpo e, consequentemente, aumenta a pressão arterial.\n\n5. **Efeitos sobre o Sistema Renal**: O sódio também pode levar ao aumento do tamanho das vesículas renais (que são responsáveis pela filtragem da urina), que podem eventualmente causar uma diminuição na capacidade de filtragem, levando à hipertensão.\n\n6. **Efeitos sobre o Sistema Cardiovascular**: O sódio também pode aumentar a contratura das veias e arteriolas, o que leva ao aumento da pressão arterial no sistema cardiovascular.\n\nPortanto, é importante controlar o consumo de sal na dieta para manter uma pressão arterial saudável. A recomendação geral dos especialistas em nutrição é consumir menos de 2g (ou aproximadamente 1/4 colher de chá) de sódio por dia, que corresponde a cerca de 6g de sal.",
+        "erro": null
+    },
+    {
+        "modelo": "qwen2.5:3b",
+        "id": "Q08",
+        "tempo_segundos": 11.08,
+        "eval_count": 566,
+        "done_reason": "stop",
+        "resposta": "Claro! Vamos explorar cada uma dessas informações importantes encontradas no rótulo nutricional dos alimentos:\n\n1. **Porções**: A porção é a medida padrão usada para calcular os nutrientes e calorias em um produto alimentício. É importante entender essa porção porque muitos produtos são vendidos em quantidades maiores do que uma única porção. Por exemplo, se você está olhando para o rótulo de uma embalagem de batata frita, a porção pode ser 100 gramas ou um pacote específico.\n\n2. **Valor Energético (ou Calorias)**: O valor energético é geralmente expresso em kcal (calorias). Uma caloria é a quantidade de energia necessária para aquecer uma unidade pequena de água (1g) por 1 grau Celsius. Em termos nutricionais, as calorias são usadas como um indicador da quantidade de energia que o corpo obtém do consumo de alimentos.\n\n3. **Quantidade de Nutrientes**: Este é outro aspecto importante no rótulo nutricional. Ele fornece informações sobre os nutrientes presentes em uma porção específica, incluindo carboidratos, proteínas, gorduras e líquidos. Além disso, também pode fornecer detalhes sobre vitaminas e minerais específicos.\n\n**Kcal (Calorias)**:\nA sigla \"kcal\" é a abreviação para caloria do calor molecular. Em termos nutricionais, as calorias são usadas como uma medida de energia que o corpo obtém através da digestão dos alimentos. A quantidade exata de calorias em um alimento pode variar dependendo das fontes de carboidratos, proteínas e gorduras presentes no produto.\n\nPor exemplo:\n- Uma caloria é a quantia necessária para aumentar a temperatura de 1 grameta de água por 1 grau Celsius.\n- Em termos nutricionais, as calorias são usadas como uma medida da quantidade de energia que o corpo obtém do consumo de alimentos. \n\nEm resumo:\n- **Porção**: É a base para calcular os nutrientes e calorias em um produto alimentício.\n- **Valor Energético (ou Calorias)**: Indica quantas calorias estão presentes numa porção específica, expresso geralmente em kcal.\n- **Quantidade de Nutrientes**: Fornece informações detalhadas sobre carboidratos, proteínas, gorduras e outros nutrientes.\n\nA compreensão dessas informações é crucial para uma alimentação saudável e equilibrada.",
+        "erro": null
+    },
+    {
+        "modelo": "qwen2.5:3b",
+        "id": "Q09",
+        "tempo_segundos": 11.37,
+        "eval_count": 579,
+        "done_reason": "stop",
+        "resposta": "A classificação NOVA (Nuclei of Origin Very Advanced) é uma classificação de galáxias que foi proposta por um grupo internacional de astrônomos liderado por Fabrizio Cucciati em 2019, para categorizar as galáxias com núcleos muito avançados. Essa classificação se baseia na ideia de que essas galáxias têm seu próprio núcleo formador de estrelas (nucleus of origin) e não foram formadas por colisões ou fusões.\n\nA NOVA é dividida em três grupos:\n\n1. **NOVA-A**: Galáxias com núcleos muito avançados que são provavelmente resultantes da evolução de galáxias normais.\n2. **NOVA-B**: Galáxias com núcleos muito avançados que foram formadas por colisões ou fusões, mas ainda mantêm características do seu núcleo original.\n3. **NOVA-C**: Galáxias com núcleos muito avançados que são resultado de processos complexos e não podem ser explicados apenas pela fusão.\n\n### Ultraprocessados\n\nUltraprocessados é um termo usado para descrever galáxias cujos núcleos têm sido intensamente processados por atividade estelar, a ponto de perderem muitas das características que as distinguem como galáxias normais. Essa ultraperfusão pode ser causada pela alta taxa de formação de novas estrelas e pelo deslocamento rápido do material intersticial para o núcleo da galáxia.\n\n### Exemplos de Galáxias Ultraprocessadas\n\n1. **NGC 4395**: Esta é uma galáxia lenticular que está localizada na Via Láctea e tem um núcleo muito avançado, com alta densidade de estrelas.\n2. **IC 10**: É uma galáxia compacta e ultraprocessada encontrada no grupo Local da Via Láctea. Ela é conhecida por sua grande quantidade de estrelas jovens e seu núcleo muito avançado.\n3. **NGC 4565 (Ophelia's Veil)**: Esta galáxia, também localizada na Via Láctea, tem um dos mais intensamente processados núcleos conhecidos.\n\nEstes exemplos ilustram como a classificação NOVA e o conceito de ultraperfusão podem ser aplicados para entender os complexos fenômenos estelares que ocorrem em galáxias.",
+        "erro": null
+    },
+    {
+        "modelo": "deepseek-r1:7b",
+        "id": "Q01",
+        "tempo_segundos": 26.85,
+        "eval_count": 290,
+        "done_reason": "stop",
+        "resposta": "\n\nO sódio é um mineral que encontramos naturalmente em vários alimentos, como a sal, ketchup, queijo e outros produtos gordos. Na body, o sódio desempenha um papel fundamental: ele é responsavel por transmitir as onda elétricas no sistema nervoso e ajuda a controlar a pressão arterial.\n\nNo entanto, o consumo excessivo de sódio pode levar à pressão arterial elevada, que está associado a problemas como infarto do 心血管系统 e doença coronária. Além disso, se a concentração de sódio for muito alta em relação ao potasuído (potassium), pode haver efeitos negativos sobre os níveis de potasuído na body, que também é importante para a funcionalidade do coração.",
+        "erro": null
+    },
+    {
+        "modelo": "deepseek-r1:7b",
+        "id": "Q06",
+        "tempo_segundos": 42.31,
+        "eval_count": 768,
+        "done_reason": "length",
+        "resposta": "\n\nO consumo excessivo de sódio pode aumentar a pressão arterial por vários mecanismos fisiológicos:\n\n1. **Aumento na absorção reabsorção da água:**  \n   A Wasserung (processo em que os seres humanos tentam manter o equilíbrio entre a ingestade de nutrientes e a excreção de废物) é governada por um balanço de sal, água e出去物. Se a pessoa ingesta excessivamente de alimentos ricos em sódio, o sistema nervoso e muscular da Wasserung tenta reabsorvir mais água do que a ser excedente, o que pode levar à water retention (manutenção de mais água no corpo) ou à dehydration se não houver equil ibrio.\n\n2. **Aumento na produção de renin e ação do aldosteron:**  \n   O sódio é uma substância crítica para a produção de renin, que é um produto da Wasserung. Quanto mais sódio está no corpo, maior será a produção de renin. A renin transforma-se no aldosteron, que é secretado pelas adrenalis e tem um efeito dual: reter water e potenciar a preservação de potássio.\n\n3. **Aumento na preservação do potássio:**  \n   O aldosteron ajuda as células de renina da Kidney (organismo que processa a Wasserung) a manter mais potássio e sódio no corpo, o que pode levar à pressão artrica.\n\n4. **Aumento na permeabilidade da cela muscular do coração:**  \n   O excessivo sódio pode tornar as células de coração mais permissivas, permitindo que mais fluido ente para elas, o que adicionar peso e complexidade para a funcionalidade cardiomuscular.\n\n5. **Aumento na saída de water via vasos pulmonares:**  \n   O excessivo sódio pode acelerar a excreção de water via vasos pulmonares, causando pressão ar",
+        "erro": null
+    },
+    {
+        "modelo": "deepseek-r1:7b",
+        "id": "Q08",
+        "tempo_segundos": 42.04,
+        "eval_count": 768,
+        "done_reason": "length",
+        "resposta": "\n\nClaro! Vamos descrever cada uma dessas partes do rótulo de food e explicar o que é a kcal.\n\n1. **Porção (Portion):**  \n   A porção refere-se à quantidade ou tamanho da unidade de consumo listada no rótulo, como \"10 oz\" de chips ou \"2 litros\" de leite. Ela ajuda os consumidores a saberm quantas unidades estão sendo compradas ou consumidas.\n\n2. **Valor Energético (Energy Value):**  \n   O valor energético é o número de kilocalories (kcal) contido na food. Cada kcal representa a energia que o corpo metaboliza, com aproximadamente 4 joules por kalor. Assim, um produto com 200 kcal tem uma energy value de 200 kcal.\n\n3. **Quantidade de Nutrientes (Quantity of Nutrients):**  \n  Esta parte do rótulo enumera os nutrientes presentes na food, como carbonhídecos, proteínas, gorduras, vitaminas e minerais, com as quantidades específicas por serving ou por porção. Ela ajuda a compreender o conteúdo nutricional total.\n\n4. **Kilocalorie (kcal):**  \n   A kcal é uma unidade de medida de energia. Um kalor gramado equivale a 1.000 calories, e cada caloria fornece aproximadamente 4 joules de energia ao ser metabolizado pelo corpo. Portanto, um food com \"200 kcal\" tem 2",
+        "erro": null
+    },
+    {
+        "modelo": "deepseek-r1:7b",
+        "id": "Q09",
+        "tempo_segundos": 34.16,
+        "eval_count": 616,
+        "done_reason": "stop",
+        "resposta": "\n\nThe NEW classification system was developed by the World Health Organization (WHO) to categorize bacteria based on their genetic relationships for identifying potential threats such as antibiotic resistance.\n\n### Groups in the NEW Classification:\n- **Alpha**\n- **Beta**\n- **Gamma**\n- **Delta**\n- **Epsilon**\n- **Zeta**\n\nEach group is further divided into ultrastrains, denoted by \"U\" followed by a number. Ultrastrains are the most divergent within their respective groups.\n\n### Examples of Ultrastrains:\n\n1. **Bacillus anthracis:**\n   - U1 (streptomycin-resistant isolate)\n   - U2 (clindamycin-resistant isolate)\n   - U3 (multiple antibiotic resistance)\n\n2. **Klebsiella pneumoniae:**\n   - U4 (CTXm carbapenemase producer)\n   - U5 (OXA-48 carbapenemase producer)\n   - U6 (SHV-harboring strain with hydrolytic enzymes)\n\n3. **Escherichia coli:**\n   - U7 (Extended-spectrum beta-lactamase, ESBL producer)\n   - U9 (CTXm carbapenemase producer)\n   - U10 (includes various resistance genes and enzymes for different antibiotics)",
+        "erro": null
+    }
+]
