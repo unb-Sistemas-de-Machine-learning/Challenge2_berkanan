@@ -1,11 +1,20 @@
-"""Executa o benchmark do verificador (configs. A/B/C) contra a API `POST /api/analyze`.
+"""Executa os benchmarks contra a API `POST /api/analyze`.
 
-Para cada configuração × repetição × pergunta, grava a resposta bruta e gera a planilha
-de correção, que o corretor preenche e depois passa para `benchmark.metrics`.
+- Verificador (#16): configs. A/B/C, no modo RAG.
+- LLM puro × RAG (#17): a mesma config. nos modos `rag` e `llm_puro` (`modo_execucao`, #87).
+
+Para cada modo × configuração × repetição × pergunta, grava a resposta bruta e gera a planilha
+de correção, que o corretor preenche e depois passa para `benchmark.metrics`. No modo `rag` a
+coluna `config` fica `A`/`B`/`C`; no `llm_puro` vira `A-LLM_PURO` etc., para as métricas
+separarem os dois.
 
 Uso:
-    python -m benchmark.run --testset testset/conjunto.csv --configs A B C --reps 3 \
+    # verificador
+    python -m benchmark.run --testset testset/conjunto_de_teste.csv --configs A B C --reps 3 \
         --api http://127.0.0.1:8000
+    # LLM puro × RAG (sem verificador, para isolar o efeito da busca)
+    python -m benchmark.run --testset testset/conjunto_de_teste.csv --configs A \
+        --modos rag llm_puro --reps 3 --api http://127.0.0.1:8000
 
 Saída em results/<experiment_id>/:
     run.json         metadados (commit, manifesto, versões dos prompts, modelo, configs,
@@ -42,13 +51,16 @@ CONFIG_PAYLOADS = {
     "C": {"enable_verifier": True, "verifier_mode": "llm"},
 }
 
+# Modos de execução da API (backend/schemas.py, `modo_execucao`)
+MODOS = ("rag", "llm_puro")
+
 # Prefixo da pergunta -> request_type da API
 REQUEST_TYPES = {"D": "comparison"}
 
 REFUSAL_TEXT = "não há evidência suficiente"
 
 GRADING_COLUMNS = [
-    "config", "rep", "question_id", "category", "latency_ms", "llm_calls",
+    "config", "modo", "rep", "question_id", "category", "latency_ms", "llm_calls",
     "correct", "claims_total", "claims_supported", "refused",
     "pergunta", "gabarito", "comportamento_esperado", "resposta", "fontes", "observacao",
 ]
@@ -105,12 +117,18 @@ def expected_min_llm_calls(request_type: str, config: str) -> int:
     return base + (1 if config == "C" else 0)
 
 
+def config_label(config: str, modo: str) -> str:
+    """Rótulo da coluna `config`: `A`/`B`/`C` no modo RAG e `A-LLM_PURO` etc. no LLM puro."""
+    return config if modo == "rag" else f"{config}-{modo.upper()}"
+
+
 def count_missing_llm(records: list[dict]) -> int:
     """Respostas que vieram com menos chamadas ao LLM do que o esperado (ex.: chave ausente).
 
-    Uma pergunta sem fontes recuperadas é recusada por código ("não há evidência suficiente"),
-    sem LLM, de propósito: essa recusa não conta como chamada faltando. Erros HTTP/timeout
-    ficam de fora daqui e são contados em `n_errors`.
+    No modo RAG, uma pergunta sem fontes recuperadas é recusada por código ("não há evidência
+    suficiente"), sem LLM, de propósito: essa recusa não conta como chamada faltando. No modo
+    LLM puro nunca há fontes e a pergunta sempre vai ao LLM, então essa exceção não vale.
+    Erros HTTP/timeout ficam de fora daqui e são contados em `n_errors`.
     """
     missing = 0
     for rec in records:
@@ -118,7 +136,8 @@ def count_missing_llm(records: list[dict]) -> int:
         if rec.get("error") or not resp or "llm_calls" not in resp:
             continue
         request_type = rec["payload"]["request_type"]
-        if request_type != "comparison" and not resp.get("matched_sources"):
+        modo = rec["payload"].get("modo_execucao", "rag")
+        if modo == "rag" and request_type != "comparison" and not resp.get("matched_sources"):
             continue
         expected = expected_min_llm_calls(request_type, rec["config"])
         if int(resp["llm_calls"]) < expected:
@@ -126,11 +145,12 @@ def count_missing_llm(records: list[dict]) -> int:
     return missing
 
 
-def build_payload(q: testset.Question, config: str) -> dict:
+def build_payload(q: testset.Question, config: str, modo: str = "rag") -> dict:
     return {
         "request_type": REQUEST_TYPES.get(q.prefix, "qa"),
         "text": q.question,
         "user_profile": {"has_diabetes": False, "has_hypertension": False},
+        "modo_execucao": modo,
         **CONFIG_PAYLOADS[config],
     }
 
@@ -151,12 +171,16 @@ def call_api(api: str, payload: dict, timeout: float) -> tuple[dict | None, floa
         return None, (time.perf_counter() - start) * 1000, str(exc)
 
 
-def grading_row(q: testset.Question, config: str, rep: int, resp: dict | None, latency_ms: float, error: str | None) -> dict:
+def grading_row(
+    q: testset.Question, config: str, rep: int, resp: dict | None, latency_ms: float,
+    error: str | None, modo: str = "rag",
+) -> dict:
     answer = (resp or {}).get("llm_explanation") or ""
     sources = "; ".join(s.get("source", "") for s in (resp or {}).get("matched_sources", []))
     refused_hint = "1" if REFUSAL_TEXT in answer.lower() else ""
     return {
-        "config": config,
+        "config": config_label(config, modo),
+        "modo": modo,
         "rep": rep,
         "question_id": q.id,
         "category": q.prefix,
@@ -186,8 +210,9 @@ def run(args: argparse.Namespace) -> Path:
 
     status = manifest_status()
     is_mock = "MOCK" in status.upper()
+    tipo = "rag_vs_llm_puro" if "llm_puro" in args.modos else "verificador"
     experiment_id = args.experiment_id or (
-        f"{'mock_' if is_mock else ''}verificador_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
+        f"{'mock_' if is_mock else ''}{tipo}_{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}"
     )
     out = Path(args.out) / experiment_id
     out.mkdir(parents=True, exist_ok=False)
@@ -203,6 +228,7 @@ def run(args: argparse.Namespace) -> Path:
         "llm_model": args.llm_model,
         "prompts": prompt_versions(),
         "configs": {c: CONFIG_PAYLOADS[c] for c in args.configs},
+        "modos": list(args.modos),
         "reps": args.reps,
         "testset": str(args.testset),
         "n_questions": len(questions),
@@ -214,19 +240,24 @@ def run(args: argparse.Namespace) -> Path:
     rows = []
     records = []
     with (out / "respostas.jsonl").open("w", encoding="utf-8") as raw:
-        for config in args.configs:
-            for rep in range(1, args.reps + 1):
-                for q in questions:
-                    payload = build_payload(q, config)
-                    resp, latency_ms, error = call_api(args.api, payload, args.timeout)
-                    record = {
-                        "config": config, "rep": rep, "question_id": q.id, "payload": payload,
-                        "latency_ms": latency_ms, "error": error, "response": resp,
-                    }
-                    records.append(record)
-                    raw.write(json.dumps(record, ensure_ascii=False) + "\n")
-                    rows.append(grading_row(q, config, rep, resp, latency_ms, error))
-                print(f"[OK] config {config}, repetição {rep}: {len(questions)} perguntas")
+        for modo in args.modos:
+            for config in args.configs:
+                for rep in range(1, args.reps + 1):
+                    for q in questions:
+                        payload = build_payload(q, config, modo)
+                        resp, latency_ms, error = call_api(args.api, payload, args.timeout)
+                        record = {
+                            "config": config, "modo": modo, "rep": rep, "question_id": q.id,
+                            "payload": payload, "latency_ms": latency_ms, "error": error,
+                            "response": resp,
+                        }
+                        records.append(record)
+                        raw.write(json.dumps(record, ensure_ascii=False) + "\n")
+                        rows.append(grading_row(q, config, rep, resp, latency_ms, error, modo))
+                    print(
+                        f"[OK] modo {modo}, config {config}, repetição {rep}: "
+                        f"{len(questions)} perguntas"
+                    )
 
     with (out / "correcao.csv").open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=GRADING_COLUMNS)
@@ -263,6 +294,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--testset", required=True)
     p.add_argument("--configs", nargs="+", default=["A", "B", "C"], choices=sorted(CONFIG_PAYLOADS))
+    p.add_argument(
+        "--modos", nargs="+", default=["rag"], choices=MODOS,
+        help="Modos de execução da API: rag (padrão) e/ou llm_puro (benchmark #17)",
+    )
     p.add_argument("--reps", type=int, default=3)
     p.add_argument("--api", default="http://127.0.0.1:8000")
     p.add_argument("--timeout", type=float, default=60.0)

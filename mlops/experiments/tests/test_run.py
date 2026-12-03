@@ -157,6 +157,44 @@ class TestRun(unittest.TestCase):
         self.assertFalse(meta["official"])
         self.assertTrue(any("erro HTTP" in m for m in meta["motivos_nao_oficial"]))
 
+    def test_rag_and_llm_puro_modes(self):
+        args = run.parse_args([
+            "--testset", str(self.tmp / "t.csv"), "--configs", "A", "--modos", "rag", "llm_puro",
+            "--reps", "1", "--api", f"http://127.0.0.1:{self.server.server_port}",
+            "--out", str(self.tmp / "out"), "--llm-model", "gemini-teste",
+        ])
+        out = run.run(args)
+
+        self.assertTrue(out.name.startswith("rag_vs_llm_puro_") or out.name.startswith("mock_rag_vs_llm_puro_"))
+        self.assertEqual(len(FakeAPI.received), 2 * 3)
+        self.assertEqual([r["modo_execucao"] for r in FakeAPI.received], ["rag"] * 3 + ["llm_puro"] * 3)
+
+        with (out / "correcao.csv").open(encoding="utf-8-sig") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual({r["config"] for r in rows}, {"A", "A-LLM_PURO"})
+        self.assertEqual({r["modo"] for r in rows}, {"rag", "llm_puro"})
+
+        meta = json.loads((out / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual(meta["modos"], ["rag", "llm_puro"])
+
+    def test_default_mode_is_rag(self):
+        q = testset.Question("A1", "Guia", "Pergunta?", "R", "Guia", "", "Acerto", False)
+        self.assertEqual(run.build_payload(q, "B")["modo_execucao"], "rag")
+        self.assertEqual(run.config_label("B", "rag"), "B")
+        self.assertEqual(run.config_label("A", "llm_puro"), "A-LLM_PURO")
+
+    def test_llm_puro_without_sources_counts_missing_llm(self):
+        # No LLM puro nunca há fontes: uma resposta com 0 chamadas ao LLM é chave ausente,
+        # não uma recusa legítima.
+        def rec(modo):
+            return {
+                "config": "A", "error": None,
+                "payload": {"request_type": "qa", "modo_execucao": modo},
+                "response": {"llm_calls": 0, "matched_sources": []},
+            }
+        self.assertEqual(run.count_missing_llm([rec("rag")]), 0)
+        self.assertEqual(run.count_missing_llm([rec("llm_puro")]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

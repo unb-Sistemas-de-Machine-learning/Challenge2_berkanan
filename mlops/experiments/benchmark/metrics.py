@@ -22,6 +22,10 @@ from pathlib import Path
 MIN_FIDELITY_GAIN_PP = 5.0
 MAX_EXTRA_LATENCY_S = 3.0
 
+# Métrica 1 (INDEX, seção 1.8): acerto do RAG >= 15 pontos acima do LLM puro (#17)
+MIN_RAG_GAIN_PP = 15.0
+LLM_PURO_SUFFIX = "-LLM_PURO"
+
 # Metas da seção 9 (proposta inicial)
 TARGETS = {"fidelity_pct": 90.0, "refusal_pct": 90.0, "median_latency_s": 10.0, "avg_llm_calls": 2.0}
 
@@ -114,13 +118,36 @@ def decide_verifier(b: ConfigMetrics | None, c: ConfigMetrics | None) -> dict:
     }
 
 
+def decide_rag_vs_llm_puro(rag: ConfigMetrics | None, puro: ConfigMetrics | None) -> dict:
+    """Métrica 1: o RAG atinge a meta se o acerto ficar >= 15 pp acima do LLM puro."""
+    if not rag or not puro or None in (rag.accuracy_pct, puro.accuracy_pct):
+        return {"decision": "SEM_DADOS", "reason": "Falta o acerto corrigido do RAG ou do LLM puro."}
+    gain = round(rag.accuracy_pct - puro.accuracy_pct, 2)
+    return {
+        "decision": "ATINGE_META" if gain >= MIN_RAG_GAIN_PP else "NAO_ATINGE_META",
+        "accuracy_gain_pp": gain,
+        "reason": f"Acerto do RAG {rag.accuracy_pct}% contra {puro.accuracy_pct}% do LLM puro "
+                  f"(ganho de {gain} pp; meta >= {MIN_RAG_GAIN_PP} pp).",
+    }
+
+
 def report(rows: list[dict]) -> dict:
     metrics = compute(rows)
-    return {
+    result = {
         "configs": {k: asdict(v) for k, v in metrics.items()},
         "verifier_decision": decide_verifier(metrics.get("B"), metrics.get("C")),
         "targets": TARGETS,
     }
+    # Compara cada config. RAG com a mesma config. em LLM puro, quando as duas estão na planilha.
+    pares = {
+        k[: -len(LLM_PURO_SUFFIX)]: k for k in metrics if k.endswith(LLM_PURO_SUFFIX)
+    }
+    if pares:
+        result["rag_vs_llm_puro"] = {
+            cfg: decide_rag_vs_llm_puro(metrics.get(cfg), metrics.get(puro))
+            for cfg, puro in sorted(pares.items())
+        }
+    return result
 
 
 def main(argv: list[str]) -> int:

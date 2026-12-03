@@ -62,5 +62,36 @@ class TestDecision(unittest.TestCase):
         self.assertEqual(metrics.decide_verifier(self._m("B", None, 1.0), self._m("C", 90.0, 1.0))["decision"], "SEM_DADOS")
 
 
+class TestRagVsLlmPuro(unittest.TestCase):
+    def _m(self, config, acc):
+        return metrics.ConfigMetrics(config, 1, acc, None, None, None, None, 1, 0, 0)
+
+    def test_meets_target_on_exact_threshold(self):
+        d = metrics.decide_rag_vs_llm_puro(self._m("A", 75.0), self._m("A-LLM_PURO", 60.0))
+        self.assertEqual(d["decision"], "ATINGE_META")
+        self.assertEqual(d["accuracy_gain_pp"], 15.0)
+
+    def test_below_target(self):
+        d = metrics.decide_rag_vs_llm_puro(self._m("A", 74.99), self._m("A-LLM_PURO", 60.0))
+        self.assertEqual(d["decision"], "NAO_ATINGE_META")
+
+    def test_no_data(self):
+        d = metrics.decide_rag_vs_llm_puro(self._m("A", None), self._m("A-LLM_PURO", 60.0))
+        self.assertEqual(d["decision"], "SEM_DADOS")
+
+    def test_report_pairs_rag_and_llm_puro_by_config(self):
+        rows = [
+            row("A", "A1", 1000, correct="1"), row("A", "A2", 1000, correct="1"),
+            row("A-LLM_PURO", "A1", 1000, correct="1"), row("A-LLM_PURO", "A2", 1000, correct="0"),
+        ]
+        r = metrics.report(rows)
+        self.assertIn("A-LLM_PURO", r["configs"])
+        self.assertEqual(r["rag_vs_llm_puro"]["A"]["accuracy_gain_pp"], 50.0)
+        self.assertEqual(r["rag_vs_llm_puro"]["A"]["decision"], "ATINGE_META")
+
+    def test_report_without_llm_puro_has_no_comparison(self):
+        self.assertNotIn("rag_vs_llm_puro", metrics.report([row("B", "A1", 1000)]))
+
+
 if __name__ == "__main__":
     unittest.main()
