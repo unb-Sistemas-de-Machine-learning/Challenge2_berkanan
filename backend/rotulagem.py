@@ -58,9 +58,9 @@ CATEGORIAS_VEDADAS_ANEXO_XVI = {
 
 # Mensagens de retorno para o usuário quando a categoria do produto estiver em uma das listas acima.
 AVISO_ANEXO_XVI_CONDICIONAL = (
-    "A norma não permite o selo neste tipo de alimento, exceto quando "
-    "há ingredientes adicionados que alteram o nutriente; confira a "
-    "lista de ingredientes."
+    "Conforme as condições do Anexo XVI da IN 75/2020, a norma não permite "
+    "o selo neste tipo de alimento, exceto quando há ingredientes "
+    "adicionados que alteram o nutriente; confira a lista de ingredientes."
 )
 
 AVISO_ANEXO_XVI_VEDACAO = (

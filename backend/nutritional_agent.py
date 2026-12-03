@@ -11,7 +11,12 @@ from dotenv import load_dotenv
 
 import database
 from chroma_client import query_knowledge_base
-from rotulagem import LIMITES_RESERVA, carregar_limites, classificar_alto_em
+from rotulagem import (
+    CATEGORIAS_PRODUTO,
+    LIMITES_RESERVA,
+    carregar_limites,
+    classificar_alto_em,
+)
 from state import AgentState
 
 logger = logging.getLogger("berkanan.nutritional")
@@ -136,28 +141,48 @@ def _deterministic_nutrition_analysis(
         "sodio": dados_produto.get("sodio_mg"),
     }
 
-    categoria_produto = (
-    dados_produto.get("categoria_produto")
-    or dados_produto.get("categoria")
-    or "outro"
+    categoria_original = (
+        dados_produto.get("categoria_produto")
+        or dados_produto.get("categoria")
     )
+
+    categoria_produto = str(categoria_original or "outro").strip().lower()
 
     # Compatibilidade com categorias genéricas do contrato legado.
     categorias_genericas = {
         "bebida": "outro",
     }
-
     categoria_produto = categorias_genericas.get(
-        str(categoria_produto).strip().lower(),
-        str(categoria_produto).strip().lower(),
+        categoria_produto,
+        categoria_produto,
     )
 
-    return classificar_alto_em(
+    categoria_invalida = (
+        bool(categoria_original)
+        and categoria_produto not in CATEGORIAS_PRODUTO
+    )
+
+    if categoria_invalida:
+        logger.warning(
+            "Categoria de produto não reconhecida: %s. Aplicando regra geral.",
+            categoria_original,
+        )
+        categoria_produto = "outro"
+
+    resultado = classificar_alto_em(
         values,
         tipo,
         limites,
         categoria_produto=categoria_produto,
     )
+
+    if categoria_invalida:
+        resultado["aviso_categoria"] = (
+            "Categoria de produto não reconhecida; aplicada a regra geral "
+            "da IN 75/2020 (Anexo XV)."
+        )
+
+    return resultado
 
 
 def _deterministic_classification(
@@ -266,11 +291,15 @@ def nutritional_agent_node(state: AgentState) -> dict:
     inconsistencias = classificacao_deterministica.get("inconsistencias", [])
 
     aviso_anexo_xvi = classificacao_deterministica.get("aviso")
+    aviso_categoria = classificacao_deterministica.get("aviso_categoria")
+
+    warnings = []
 
     if aviso_anexo_xvi:
-        warnings = [aviso_anexo_xvi]
-    else:
-        warnings = []
+        warnings.append(aviso_anexo_xvi)
+
+    if aviso_categoria:
+        warnings.append(aviso_categoria)
 
     deterministic_tone = _deterministic_classification(
         dados_produto,
