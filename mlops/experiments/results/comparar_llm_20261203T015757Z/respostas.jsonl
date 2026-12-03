@@ -1,0 +1,20 @@
+{"modelo": "gemini:gemini-2.5-flash", "rep": 1, "question_id": "AV02", "latency_ms": 305, "erro": "HTTPError: HTTP Error 404: Not Found", "resposta": "", "trechos": ""}
+{"modelo": "reserva:qwen2.5:3b", "rep": 1, "question_id": "AV02", "latency_ms": 5466, "erro": null, "resposta": "Não há evidência suficiente nas fontes consultadas.", "trechos": ""}
+{"modelo": "gemini:gemini-2.5-flash", "rep": 1, "question_id": "AV05", "latency_ms": 305, "erro": "HTTPError: HTTP Error 404: Not Found", "resposta": "", "trechos": ""}
+{"modelo": "reserva:qwen2.5:3b", "rep": 1, "question_id": "AV05", "latency_ms": 2359, "erro": null, "resposta": "Não há evidência suficiente nas fontes consultadas.", "trechos": ""}
+{"modelo": "gemini:gemini-2.5-flash", "rep": 1, "question_id": "AV07", "latency_ms": 291, "erro": "HTTPError: HTTP Error 404: Not Found", "resposta": "", "trechos": ""}
+{"modelo": "reserva:qwen2.5:3b", "rep": 1, "question_id": "AV07", "latency_ms": 2498, "erro": null, "resposta": "Não há evidência suficiente nas fontes consultadas.", "trechos": ""}
+{"modelo": "gemini:gemini-2.5-flash", "rep": 1, "question_id": "BV01", "latency_ms": 309, "erro": "HTTPError: HTTP Error 404: Not Found", "resposta": "", "trechos": ""}
+{"modelo": "reserva:qwen2.5:3b", "rep": 1, "question_id": "BV01", "latency_ms": 2583, "erro": null, "resposta": "Não há evidência suficiente nas fontes consultadas.", "trechos": ""}
+{"modelo": "gemini:gemini-2.5-flash", "rep": 1, "question_id": "BV04", "latency_ms": 297, "erro": "HTTPError: HTTP Error 404: Not Found", "resposta": "", "trechos": ""}
+{"modelo": "reserva:qwen2.5:3b", "rep": 1, "question_id": "BV04", "latency_ms": 2507, "erro": null, "resposta": "Não há evidência suficiente nas fontes consultadas.", "trechos": ""}
+{"modelo": "gemini:gemini-2.5-flash", "rep": 1, "question_id": "BV07", "latency_ms": 330, "erro": "HTTPError: HTTP Error 404: Not Found", "resposta": "", "trechos": ""}
+{"modelo": "reserva:qwen2.5:3b", "rep": 1, "question_id": "BV07", "latency_ms": 2555, "erro": null, "resposta": "Não há evidência suficiente nas fontes consultadas.", "trechos": ""}
+{"modelo": "gemini:gemini-2.5-flash", "rep": 1, "question_id": "EV03", "latency_ms": 304, "erro": "HTTPError: HTTP Error 404: Not Found", "resposta": "", "trechos": ""}
+{"modelo": "reserva:qwen2.5:3b", "rep": 1, "question_id": "EV03", "latency_ms": 2508, "erro": null, "resposta": "Não há evidência suficiente nas fontes consultadas.", "trechos": ""}
+{"modelo": "gemini:gemini-2.5-flash", "rep": 1, "question_id": "FV01", "latency_ms": 304, "erro": "HTTPError: HTTP Error 404: Not Found", "resposta": "", "trechos": ""}
+{"modelo": "reserva:qwen2.5:3b", "rep": 1, "question_id": "FV01", "latency_ms": 2652, "erro": null, "resposta": "Não há evidência suficiente nas fontes consultadas. [documento, página]", "trechos": ""}
+{"modelo": "gemini:gemini-2.5-flash", "rep": 1, "question_id": "FV03", "latency_ms": 290, "erro": "HTTPError: HTTP Error 404: Not Found", "resposta": "", "trechos": ""}
+{"modelo": "reserva:qwen2.5:3b", "rep": 1, "question_id": "FV03", "latency_ms": 2531, "erro": null, "resposta": "Não há evidência suficiente nas fontes consultadas.", "trechos": ""}
+{"modelo": "gemini:gemini-2.5-flash", "rep": 1, "question_id": "FV04", "latency_ms": 319, "erro": "HTTPError: HTTP Error 404: Not Found", "resposta": "", "trechos": ""}
+{"modelo": "reserva:qwen2.5:3b", "rep": 1, "question_id": "FV04", "latency_ms": 2652, "erro": null, "resposta": "Não há evidência suficiente nas fontes consultadas. [documento, página]", "trechos": ""}

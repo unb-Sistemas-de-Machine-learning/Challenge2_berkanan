@@ -1,0 +1,25 @@
+{
+  "data_utc": "2026-12-03T01:57:57.417434+00:00",
+  "git_commit": "c5629da923d7917cf9156192f999c4b84cafdd3b",
+  "conjunto": "C:\\Users\\sheil\\Documents\\GitHub\\Challenge2_berkanan\\mlops\\experiments\\testset\\conjunto_validacao.csv",
+  "ids": [
+    "AV02",
+    "AV05",
+    "AV07",
+    "BV01",
+    "BV04",
+    "BV07",
+    "EV03",
+    "FV01",
+    "FV03",
+    "FV04"
+  ],
+  "colecao": "base_conhecimento_v3",
+  "k": 3,
+  "reps": 1,
+  "modelos": [
+    "gemini:gemini-2.5-flash",
+    "reserva:qwen2.5:3b"
+  ],
+  "erros": 10
+}
