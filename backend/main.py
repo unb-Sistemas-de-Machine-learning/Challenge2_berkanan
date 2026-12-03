@@ -284,6 +284,7 @@ async def analyze(request: AnalysisRequest):
         "request_type": request.request_type,
         "enable_verifier": request.enable_verifier,
         "verifier_mode": request.verifier_mode,
+        "modo_execucao": request.modo_execucao,
         "llm_calls": 0,
         "text_query": text_query,
         "image_base64": request.image_base64,

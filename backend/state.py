@@ -4,6 +4,7 @@ class AgentState(TypedDict):
     request_type: str
     enable_verifier: bool
     verifier_mode: str
+    modo_execucao: str
     llm_calls: int
     text_query: Optional[str]
     image_base64: Optional[str]

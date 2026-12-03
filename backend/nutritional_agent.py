@@ -161,6 +161,7 @@ def _deterministic_classification(
 
 
 def nutritional_agent_node(state: AgentState) -> dict:
+    modo = state.get("modo_execucao") or "rag"
     print("-> Agente Nutricional chamando RAG e Gemini...")
 
     dados_produto = state.get("extracted_ocr_data") or {}
@@ -201,36 +202,37 @@ def nutritional_agent_node(state: AgentState) -> dict:
         query = "Rótulo nutricional açúcar gordura saturada sódio alergênicos IN 75 RDC 429"
 
     matched_sources: list[dict[str, Any]] = []
-    chroma_host = os.getenv("CHROMA_HOST", "127.0.0.1")
-    chroma_port = int(os.getenv("CHROMA_PORT", "8000"))
-    try:
-        with socket.create_connection((chroma_host, chroma_port), timeout=0.5):
-            pass
-    except OSError:
-        chroma_reachable = False
-    else:
-        chroma_reachable = True
-
-    if chroma_reachable:
-        result_queue: queue.Queue[list[dict[str, Any]]] = queue.Queue(maxsize=1)
-        rag_started_at = time.perf_counter()
-
-        def _rag_lookup() -> None:
-            try:
-                result_queue.put(query_knowledge_base(str(query), n_results=3) or [])
-            except Exception as exc:
-                logger.warning("Consulta RAG indisponível: %s", exc)
-                result_queue.put([])
-
-        rag_thread = threading.Thread(target=_rag_lookup, daemon=True)
-        rag_thread.start()
+    if modo == "rag":
+        chroma_host = os.getenv("CHROMA_HOST", "127.0.0.1")
+        chroma_port = int(os.getenv("CHROMA_PORT", "8000"))
         try:
-            matched_sources = result_queue.get(timeout=5.0)
-        except queue.Empty:
-            logger.warning("Consulta RAG excedeu o timeout de 5 segundos.")
-        finally:
-            rag_elapsed_ms = int((time.perf_counter() - rag_started_at) * 1000)
-            print(f"-> RAG: consulta concluida em {rag_elapsed_ms} ms")
+            with socket.create_connection((chroma_host, chroma_port), timeout=0.5):
+                pass
+        except OSError:
+            chroma_reachable = False
+        else:
+            chroma_reachable = True
+
+        if chroma_reachable:
+            result_queue: queue.Queue[list[dict[str, Any]]] = queue.Queue(maxsize=1)
+            rag_started_at = time.perf_counter()
+
+            def _rag_lookup() -> None:
+                try:
+                    result_queue.put(query_knowledge_base(str(query), n_results=3) or [])
+                except Exception as exc:
+                    logger.warning("Consulta RAG indisponível: %s", exc)
+                    result_queue.put([])
+
+            rag_thread = threading.Thread(target=_rag_lookup, daemon=True)
+            rag_thread.start()
+            try:
+                matched_sources = result_queue.get(timeout=5.0)
+            except queue.Empty:
+                logger.warning("Consulta RAG excedeu o timeout de 5 segundos.")
+            finally:
+                rag_elapsed_ms = int((time.perf_counter() - rag_started_at) * 1000)
+                print(f"-> RAG: consulta concluida em {rag_elapsed_ms} ms")
     contexto = "\n\n".join(
         f"[Fonte: {item.get('source_title') or item.get('source')}] {item.get('text', '')}"
         for item in matched_sources
@@ -272,7 +274,7 @@ def nutritional_agent_node(state: AgentState) -> dict:
     llm_limit = _get_llm_call_limit()
     resultado: dict[str, Any]
 
-    if not matched_sources:
+    if modo == "rag" and not matched_sources:
         resultado = {
             "draft_response": "Não há evidência suficiente nas fontes recuperadas para sustentar uma análise.",
             "classification_tone": deterministic_tone,
@@ -396,5 +398,6 @@ Responda apenas JSON válido com:
         "warnings": merged_warnings,
         "rag_context": [item["text"] for item in matched_sources if item.get("text")],
         "matched_sources": matched_sources,
+        "modo_execucao": modo,
         "llm_calls": llm_calls,
     }
