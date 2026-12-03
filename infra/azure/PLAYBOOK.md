@@ -263,4 +263,15 @@ Logo após a entrega final da disciplina em **07/12/2026**:
 | HTTP `413 Payload Too Large` no celular | Foto enviada acima de `512KB` (`CADDY_MAX_BODY_SIZE`) | Validar compressão mobile (~1280 px, JPEG ≤ 300 KB) no frontend |
 | Erro `blocked by CORS policy` no navegador | `CORS_ALLOWED_ORIGIN` diferente da URL exata do frontend (ou com `/` final) | Ajustar `CORS_ALLOWED_ORIGIN` sem `/` final em `.env.prod` e rodar `up -d caddy` |
 | Câmera não abre no navegador mobile | Frontend acessado via `http://` em vez de `https://` | Garantir acesso via HTTPS (Static Web Apps ou `https://berkanan-challenge-2.duckdns.org`) |
-| `/health` retorna `degraded` no ChromaDB | Coleção `base_conhecimento_v2` vazia | Rodar `FORCE_REINDEX=1 bash infra/azure/bootstrap_stack.sh` |
+| `/health` retorna `degraded` no ChromaDB | Coleção `base_conhecimento_v3` vazia | Rodar `FORCE_REINDEX=1 bash infra/azure/bootstrap_stack.sh` |
+
+---
+
+## 7. Registro de Limpeza de Disco e Validação HTTPS (`01/12/2026`)
+
+- **Limpeza segura na VM `berkanan`:** removidos apenas os 3 containers parados do Challenge 1 e imagens/cache de build não utilizados (`docker image prune -af` e `docker builder prune -af`), **preservando integralmente** os volumes `challenge_1_berkanan_chroma_data` e `challenge_1_berkanan_postgres_data`. O disco `/dev/root` (29 GB) passou de `2,3 GB` livres (`93%`) para `17 GB` livres (`42%`) após a limpeza e estabilizou em **`12 GB` livres (`58%`)** já com a `base_conhecimento_v3` (`1.208` trechos) e `intfloat/multilingual-e5-base` no ar.
+- **Comandos de verificação rápida do ambiente no ar:**
+  ```bash
+  curl -fsS https://berkanan-challenge-2.duckdns.org/health
+  API_BASE_URL=https://berkanan-challenge-2.duckdns.org bash scripts/smoke_backend.sh
+  ```

@@ -230,7 +230,7 @@ O que os números mostraram:
 
 - **21/11, desenho:** 5 tarefas tiradas do conjunto de teste (ler um rótulo, comparar, alergênicos, perfil de saúde simulado, fora do escopo), uma nota de 1 a 5 por tarefa ("clara e útil para decidir"), meta ≥ 4. Anônima, sem dados de saúde, coletada por Google Forms (PR #33).
 - **Por quê:** as outras métricas dizem se a resposta está **certa**; só esta diz se ela **orienta** uma pessoa comum.
-- **Aplicação:** 30/11 a 02/12 (#34). `PENDENTE`.
+- **Aplicação:** a partir de 02/12 (adiada de 30/11), #34. `PENDENTE`.
 
 ---
 

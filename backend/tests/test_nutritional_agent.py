@@ -625,6 +625,113 @@ class TestNutritionalAgentDeterministicTone(unittest.TestCase):
         with patch.dict("os.environ", {"LLM_TIMEOUT_MS": "20000"}):
             self.assertEqual(nutritional_agent._get_gemini_timeout_ms(), 20000)
 
+    @patch("nutritional_agent.database.get_taco_alimento", return_value=[])
+    @patch("nutritional_agent.database.get_limites_rotulagem", return_value=[])
+    @patch("nutritional_agent._get_gemini_model", return_value=None)
+    @patch("nutritional_agent.query_knowledge_base")
+    def test_llm_puro_does_not_query_rag(
+        self,
+        query_knowledge_base,
+        _get_gemini_model,
+        _get_limits,
+        _get_taco,
+    ):
+        nutritional_agent_node({
+            "request_type": "qa",
+            "modo_execucao": "llm_puro",
+            "text_query": "Pergunta para o benchmark.",
+            "extracted_ocr_data": {},
+            "llm_calls": 0,
+        })
+
+        query_knowledge_base.assert_not_called()
+
+    def test_llm_puro_prompt_has_no_sources(self):
+        prompts = []
+        model = SimpleNamespace(
+            models=SimpleNamespace(
+                generate_content=lambda **kwargs: (
+                    prompts.append(kwargs["contents"])
+                    or SimpleNamespace(
+                        text=(
+                            '{"draft_response":"Resposta sem fontes.",'
+                            '"classification_tone":"INCONCLUSIVO","warnings":[]}'
+                        )
+                    )
+                )
+            )
+        )
+
+        with (
+            patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+            patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
+            patch("nutritional_agent._get_gemini_model", return_value=model),
+            patch(
+                "nutritional_agent.query_knowledge_base",
+                return_value=[{"text": "Fonte oficial simulada."}],
+            ),
+        ):
+            result = nutritional_agent_node({
+                "request_type": "qa",
+                "modo_execucao": "llm_puro",
+                "text_query": "Pergunta para o benchmark.",
+                "extracted_ocr_data": {},
+                "llm_calls": 0,
+            })
+
+        self.assertEqual(len(prompts), 1)
+        self.assertNotIn("Fonte oficial simulada.", prompts[0])
+        self.assertEqual(result["matched_sources"], [])
+
+    @patch("nutritional_agent.database.get_taco_alimento", return_value=[])
+    @patch("nutritional_agent.database.get_limites_rotulagem", return_value=[])
+    @patch("nutritional_agent._get_gemini_model", return_value=None)
+    @patch("nutritional_agent.query_knowledge_base")
+    def test_llm_puro_without_gemini_is_deterministic(
+        self,
+        query_knowledge_base,
+        _get_gemini_model,
+        _get_limits,
+        _get_taco,
+    ):
+        result = nutritional_agent_node({
+            "request_type": "ocr_analysis",
+            "modo_execucao": "llm_puro",
+            "extracted_ocr_data": {
+                "tipo_alimento": "solido",
+                "acucares_adicionados_g": 20,
+            },
+            "llm_calls": 0,
+        })
+
+        query_knowledge_base.assert_not_called()
+        self.assertEqual(result["classification_tone"], "EVITAR")
+        self.assertNotIn("Não há evidência suficiente", result["draft_response"])
+
+    @patch("nutritional_agent.database.get_limites_rotulagem", return_value=[])
+    @patch("nutritional_agent._get_gemini_model", return_value=None)
+    @patch("nutritional_agent.query_knowledge_base", return_value=[
+        {"text": "Fonte oficial simulada.", "source": "guia.pdf", "similarity": 0.9}
+    ])
+    @patch("nutritional_agent.socket.create_connection")
+    def test_rag_mode_still_queries_rag(
+        self,
+        _create_connection,
+        query_knowledge_base,
+        _get_gemini_model,
+        _get_limits,
+    ):
+        result = nutritional_agent_node({
+            "request_type": "qa",
+            "modo_execucao": "rag",
+            "text_query": "Pergunta com RAG.",
+            "extracted_ocr_data": {},
+            "llm_calls": 0,
+        })
+
+        query_knowledge_base.assert_called_once()
+        self.assertTrue(result["matched_sources"])
+
 
 if __name__ == "__main__":
     unittest.main()
