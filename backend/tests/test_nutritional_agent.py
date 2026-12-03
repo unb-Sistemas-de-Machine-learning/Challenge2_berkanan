@@ -611,6 +611,20 @@ class TestNutritionalAgentDeterministicTone(unittest.TestCase):
             for warning in result["warnings"]
         ))
 
+    def test_gemini_timeout_enforces_minimum_10s_deadline(self):
+        import os
+        import nutritional_agent
+
+        with patch.dict("os.environ", {}, clear=False):
+            os.environ.pop("LLM_TIMEOUT_MS", None)
+            self.assertEqual(nutritional_agent._get_gemini_timeout_ms(), 15000)
+
+        with patch.dict("os.environ", {"LLM_TIMEOUT_MS": "8000"}):
+            self.assertEqual(nutritional_agent._get_gemini_timeout_ms(), 10000)
+
+        with patch.dict("os.environ", {"LLM_TIMEOUT_MS": "20000"}):
+            self.assertEqual(nutritional_agent._get_gemini_timeout_ms(), 20000)
+
     @patch("nutritional_agent.database.get_taco_alimento", return_value=[])
     @patch("nutritional_agent.database.get_limites_rotulagem", return_value=[])
     @patch("nutritional_agent._get_gemini_model", return_value=None)

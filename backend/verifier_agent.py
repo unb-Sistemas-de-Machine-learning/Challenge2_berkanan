@@ -13,6 +13,18 @@ except ImportError:
     types = None
 
 
+MIN_GEMINI_TIMEOUT_MS = 10000
+DEFAULT_GEMINI_TIMEOUT_MS = 15000
+
+
+def _get_gemini_timeout_ms() -> int:
+    try:
+        timeout_ms = int(os.getenv("LLM_TIMEOUT_MS", str(DEFAULT_GEMINI_TIMEOUT_MS)))
+    except (TypeError, ValueError):
+        timeout_ms = DEFAULT_GEMINI_TIMEOUT_MS
+    return max(timeout_ms, MIN_GEMINI_TIMEOUT_MS)
+
+
 def _gemini_client():
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key or api_key.startswith("replace_with"):
@@ -27,7 +39,7 @@ def _gemini_client():
 
     try:
         http_options = (
-            types.HttpOptions(timeout=8000) if types is not None else None
+            types.HttpOptions(timeout=_get_gemini_timeout_ms()) if types is not None else None
         )
         if http_options is None:
             return genai.Client(api_key=api_key)

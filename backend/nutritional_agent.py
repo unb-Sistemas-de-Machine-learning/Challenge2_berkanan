@@ -25,6 +25,18 @@ AVISO_SAUDAVEL = (
 )
 
 
+MIN_GEMINI_TIMEOUT_MS = 10000
+DEFAULT_GEMINI_TIMEOUT_MS = 15000
+
+
+def _get_gemini_timeout_ms() -> int:
+    try:
+        timeout_ms = int(os.getenv("LLM_TIMEOUT_MS", str(DEFAULT_GEMINI_TIMEOUT_MS)))
+    except (TypeError, ValueError):
+        timeout_ms = DEFAULT_GEMINI_TIMEOUT_MS
+    return max(timeout_ms, MIN_GEMINI_TIMEOUT_MS)
+
+
 def _get_gemini_model() -> Any | None:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key or api_key.startswith("replace_with"):
@@ -41,7 +53,7 @@ def _get_gemini_model() -> Any | None:
 
         client = genai.Client(
             api_key=api_key,
-            http_options=types.HttpOptions(timeout=8000),
+            http_options=types.HttpOptions(timeout=_get_gemini_timeout_ms()),
         )
         return client
     except Exception as exc:
