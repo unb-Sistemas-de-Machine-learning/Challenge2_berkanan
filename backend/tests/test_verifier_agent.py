@@ -189,6 +189,20 @@ class TestVerifierAgent(unittest.TestCase):
         self.assertFalse(result["verification_passed"])
         self.assertEqual(result["llm_calls"], 1)
 
+    def test_gemini_timeout_enforces_minimum_10s_deadline(self):
+        import os
+        import verifier_agent
+
+        with patch.dict("os.environ", {}, clear=False):
+            os.environ.pop("LLM_TIMEOUT_MS", None)
+            self.assertEqual(verifier_agent._get_gemini_timeout_ms(), 15000)
+
+        with patch.dict("os.environ", {"LLM_TIMEOUT_MS": "8000"}):
+            self.assertEqual(verifier_agent._get_gemini_timeout_ms(), 10000)
+
+        with patch.dict("os.environ", {"LLM_TIMEOUT_MS": "20000"}):
+            self.assertEqual(verifier_agent._get_gemini_timeout_ms(), 20000)
+
 
 if __name__ == "__main__":
     unittest.main()
