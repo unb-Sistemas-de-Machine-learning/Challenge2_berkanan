@@ -1,0 +1,33 @@
+prompt_id: "nutritional_agent"
+version: "v1.1"
+status: "PROPOSTO"
+owner_role: "R5"
+created_at: "2026-12-04"
+source_code_ref: "backend/nutritional_agent.py (bloco prompt, pergunta do usuário e recusa)"
+compatible_models:
+  - "gemini-*"
+substitui: "v1.0"
+motivo: "Inclui a pergunta do usuário no prompt (rag e llm_puro) e instrução de recusa fora do escopo (Issue #92)."
+system_constraints_enforced:
+  - "Proibido calcular ou inventar numeros nutricionais (usar apenas valores vindos do PostgreSQL/rotulo confirmado)"
+  - "Classificacao deterministica calculada por codigo antes da chamada LLM"
+  - "Citacao obrigatoria dos trechos recuperados do ChromaDB no modo rag"
+  - "Responder 'nao ha evidencia suficiente' quando a base nao cobrir a pergunta (modo rag)"
+  - "Recusar diagnostico, dieta individual, dose de medicamento e recomendacao de marca, orientando profissional"
+  - "Nunca afirmar que o produto e livre de alergenicos; exigir conferencia na embalagem"
+  - "Incluir aviso fixo de que nao substitui orientacao medica ou nutricional"
+template: |
+  {pergunta}{contexto}Dados confirmados do produto:
+  {dados}
+
+  {classificacao_prompt}
+
+  Perfil do usuário:
+  Diabético: {bool((state.get("user_profile") or {}).get("has_diabetes"))}
+  Hipertenso: {bool((state.get("user_profile") or {}).get("has_hypertension"))}
+
+  {instrucao}{recusa}Não calcule nem invente valores nutricionais.
+  Responda apenas JSON válido com:
+  - draft_response: explicação clara
+  - classification_tone: SAUDAVEL, ATENCAO, EVITAR ou INCONCLUSIVO
+  - warnings: lista de avisos

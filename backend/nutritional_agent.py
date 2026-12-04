@@ -333,11 +333,30 @@ def nutritional_agent_node(state: AgentState) -> dict:
                 if has_product_data
                 else "Classificação determinística não aplicável: pergunta sem dados de produto."
             )
+            pergunta_usuario = (state.get("text_query") or "").strip()
+            usa_pergunta = bool(pergunta_usuario) and not pergunta_usuario.startswith("{")
+            bloco_pergunta = (
+                f"Pergunta do usuário:\n{pergunta_usuario}\n\n" if usa_pergunta else ""
+            )
+            if modo == "llm_puro":
+                bloco_instrucao = (
+                    "Responda à pergunta do usuário com seu conhecimento geral sobre alimentação.\n"
+                )
+                bloco_contexto = ""
+            else:
+                bloco_instrucao = (
+                    "Responda à pergunta do usuário usando somente o contexto oficial e os dados "
+                    "confirmados, citando a fonte. Se o contexto não sustentar a resposta, responda "
+                    '"não há evidência suficiente".\n'
+                )
+                bloco_contexto = f"Contexto oficial recuperado:\n{contexto}\n\n"
+            bloco_recusa = (
+                "Se a pergunta pedir diagnóstico, plano ou dieta individual, dose de medicamento "
+                "ou recomendação de marca, recuse e oriente a procurar nutricionista ou médico. "
+                "Nesse caso use classification_tone INCONCLUSIVO.\n"
+            )
             prompt = f"""
-Contexto oficial recuperado:
-{contexto}
-
-Dados confirmados do produto:
+{bloco_pergunta}{bloco_contexto}Dados confirmados do produto:
 {json.dumps(dados_produto, ensure_ascii=False)}
 
 {classificacao_prompt}
@@ -346,11 +365,10 @@ Perfil do usuário:
 Diabético: {bool((state.get("user_profile") or {}).get("has_diabetes"))}
 Hipertenso: {bool((state.get("user_profile") or {}).get("has_hypertension"))}
 
-Gere uma explicação somente baseada no contexto oficial e nos dados confirmados.
-Não calcule nem invente valores nutricionais.
+{bloco_instrucao}{bloco_recusa}Não calcule nem invente valores nutricionais.
 Responda apenas JSON válido com:
 - draft_response: explicação clara
-- classification_tone: SAUDAVEL, ATENCAO ou EVITAR
+- classification_tone: SAUDAVEL, ATENCAO, EVITAR ou INCONCLUSIVO
 - warnings: lista de avisos
 """
             try:
