@@ -1,0 +1,7 @@
+foto_id,tipo,condicao,alergicos_visivel,valor_energetico_kcal,carboidratos_g,acucares_totais_g,acucares_adicionados_g,proteinas_g,gorduras_totais_g,gorduras_saturadas_g,gorduras_trans_g,fibra_alimentar_g,sodio_mg,porcao_g,alergicos_contem,alergicos_pode_conter
+P13_boa,solido,boa,sim,310,52,52,40,8.7,7.3,3.7,0,0,241,20,leite,
+P13_curva,solido,curva,sim,310,52,52,40,8.7,7.3,3.7,0,0,241,20,leite,
+P14_boa,solido,boa,sim,157,33,0,0,5.4,0.6,0,0,1.3,0,80,ovos; trigo,soja; aveia; cevada; centeio; triticale
+P14_pouca_luz,solido,pouca_luz,sim,157,33,0,0,5.4,0.6,0,0,1.3,0,80,ovos; trigo,soja; aveia; cevada; centeio; triticale
+P15_boa,solido,boa,sim,36,6.9,6.4,0.7,2,0,0,0,3.2,144,30,,soja
+P15_pouca_luz,solido,pouca_luz,sim,36,6.9,6.4,0.7,2,0,0,0,3.2,144,30,,soja
