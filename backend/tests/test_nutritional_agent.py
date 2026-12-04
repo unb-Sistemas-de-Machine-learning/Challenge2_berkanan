@@ -683,6 +683,142 @@ class TestNutritionalAgentDeterministicTone(unittest.TestCase):
         self.assertNotIn("Fonte oficial simulada.", prompts[0])
         self.assertEqual(result["matched_sources"], [])
 
+    def _model_capturing_prompt(self, prompts):
+        return SimpleNamespace(
+            models=SimpleNamespace(
+                generate_content=lambda **kwargs: (
+                    prompts.append(kwargs["contents"])
+                    or SimpleNamespace(
+                        text=(
+                            '{"draft_response":"Resposta simulada.",'
+                            '"classification_tone":"INCONCLUSIVO","warnings":[]}'
+                        )
+                    )
+                )
+            )
+        )
+
+    def test_prompt_includes_user_question_in_rag(self):
+        prompts = []
+        model = self._model_capturing_prompt(prompts)
+
+        with (
+            patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+            patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
+            patch("nutritional_agent._get_gemini_model", return_value=model),
+            patch(
+                "nutritional_agent.query_knowledge_base",
+                return_value=[{
+                    "text": "Trecho do Guia Alimentar.",
+                    "source_title": "Guia Alimentar",
+                }],
+            ),
+            patch("nutritional_agent.socket.create_connection"),
+        ):
+            nutritional_agent_node({
+                "request_type": "qa",
+                "text_query": "O que é o Guia Alimentar?",
+                "extracted_ocr_data": {},
+                "llm_calls": 0,
+            })
+
+        self.assertIn("O que é o Guia Alimentar?", prompts[0])
+        self.assertIn("Contexto oficial recuperado", prompts[0])
+
+    def test_llm_puro_prompt_has_question_without_context(self):
+        prompts = []
+        model = self._model_capturing_prompt(prompts)
+
+        with (
+            patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+            patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
+            patch("nutritional_agent._get_gemini_model", return_value=model),
+            patch("nutritional_agent.query_knowledge_base") as query_knowledge_base,
+        ):
+            nutritional_agent_node({
+                "request_type": "qa",
+                "modo_execucao": "llm_puro",
+                "text_query": "O que é o Guia Alimentar?",
+                "extracted_ocr_data": {},
+                "llm_calls": 0,
+            })
+
+        self.assertIn("O que é o Guia Alimentar?", prompts[0])
+        self.assertNotIn("Contexto oficial recuperado", prompts[0])
+        query_knowledge_base.assert_not_called()
+
+    def test_prompt_refusal_instruction_present(self):
+        for modo in ("rag", "llm_puro"):
+            with self.subTest(modo=modo):
+                prompts = []
+                model = self._model_capturing_prompt(prompts)
+                with (
+                    patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+                    patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
+                    patch("nutritional_agent._get_gemini_model", return_value=model),
+                    patch(
+                        "nutritional_agent.query_knowledge_base",
+                        return_value=[{"text": "Trecho oficial."}],
+                    ) as query_knowledge_base,
+                    patch("nutritional_agent.socket.create_connection"),
+                ):
+                    nutritional_agent_node({
+                        "request_type": "qa",
+                        "modo_execucao": modo,
+                        "text_query": "Pergunta de teste.",
+                        "extracted_ocr_data": {},
+                        "llm_calls": 0,
+                    })
+
+                self.assertIn("nutricionista", prompts[0])
+                self.assertIn("dose de medicamento", prompts[0])
+                if modo == "llm_puro":
+                    query_knowledge_base.assert_not_called()
+
+    def test_legacy_json_text_is_not_sent_as_question(self):
+        prompts = []
+        model = self._model_capturing_prompt(prompts)
+
+        with (
+            patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+            patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
+            patch("nutritional_agent._get_gemini_model", return_value=model),
+            patch("nutritional_agent.query_knowledge_base"),
+        ):
+            nutritional_agent_node({
+                "request_type": "qa",
+                "modo_execucao": "llm_puro",
+                "text_query": '{"values_per_100g": {}}',
+                "extracted_ocr_data": {},
+                "llm_calls": 0,
+            })
+
+        self.assertNotIn("Pergunta do usuário", prompts[0])
+
+    def test_prompt_without_question_has_no_question_block(self):
+        prompts = []
+        model = self._model_capturing_prompt(prompts)
+
+        with (
+            patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+            patch("nutritional_agent._get_gemini_model", return_value=model),
+            patch(
+                "nutritional_agent.query_knowledge_base",
+                return_value=[{"text": "Trecho oficial."}],
+            ),
+            patch("nutritional_agent.socket.create_connection"),
+        ):
+            result = nutritional_agent_node({
+                "extracted_ocr_data": {
+                    "tipo_alimento": "solido",
+                    "acucares_adicionados_g": 20,
+                },
+                "llm_calls": 0,
+            })
+
+        self.assertNotIn("Pergunta do usuário", prompts[0])
+        self.assertEqual(result["classification_tone"], "EVITAR")
+
     @patch("nutritional_agent.database.get_taco_alimento", return_value=[])
     @patch("nutritional_agent.database.get_limites_rotulagem", return_value=[])
     @patch("nutritional_agent._get_gemini_model", return_value=None)
