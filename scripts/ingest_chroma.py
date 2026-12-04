@@ -50,6 +50,7 @@ from chroma_client import (  # noqa: E402
     CHROMA_PORT,
     EMBEDDING_MODEL,
     embed_texts,
+    resolve_embedding_artifact,
 )
 
 CHUNK_SIZE = 800
@@ -295,7 +296,12 @@ def load_chunks_from_sources(
 
 
 def _get_or_create_collection(
-    client: Any, collection_name: str, host: str, port: int, recreate: bool
+    client: Any,
+    collection_name: str,
+    host: str,
+    port: int,
+    recreate: bool,
+    embedding_file: str,
 ) -> Any:
     if recreate:
         try:
@@ -304,32 +310,23 @@ def _get_or_create_collection(
         except Exception:
             pass
 
+    col_metadata = {
+        "hnsw:space": "cosine",
+        "embedding_model": EMBEDDING_MODEL,
+        "embedding_file": embedding_file,
+        "description": "Feature Store Vetorial - Fontes Oficiais (800 chars, overlap 150, contextual)",
+    }
+
     try:
         return client.get_collection(name=collection_name)
     except Exception:
         try:
-            return client.create_collection(
-                name=collection_name,
-                metadata={
-                    "hnsw:space": "cosine",
-                    "embedding_model": EMBEDDING_MODEL,
-                    "description": "Feature Store Vetorial - Fontes Oficiais (800 chars, overlap 150, contextual)",
-                },
-            )
+            return client.create_collection(name=collection_name, metadata=col_metadata)
         except Exception:
             url = f"http://{host}:{port}/api/v1/collections"
             req = urllib.request.Request(
                 url,
-                data=json.dumps(
-                    {
-                        "name": collection_name,
-                        "metadata": {
-                            "hnsw:space": "cosine",
-                            "embedding_model": EMBEDDING_MODEL,
-                            "description": "Feature Store Vetorial",
-                        },
-                    }
-                ).encode("utf-8"),
+                data=json.dumps({"name": collection_name, "metadata": col_metadata}).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
             )
             urllib.request.urlopen(req, timeout=5)
@@ -354,13 +351,15 @@ def ingest(
         chunk_size=chunk_size,
         overlap=overlap,
     )
+    embedding_file = resolve_embedding_artifact(EMBEDDING_MODEL)
 
     logger.info(
-        "Conectando ao ChromaDB em %s:%d (coleção: %s, modelo: %s, total de trechos: %d)...",
+        "Conectando ao ChromaDB em %s:%d (coleção: %s, modelo: %s, arquivo: %s, total de trechos: %d)...",
         host,
         port,
         collection_name,
         EMBEDDING_MODEL,
+        embedding_file,
         len(records),
     )
 
@@ -373,7 +372,14 @@ def ingest(
         return 1
 
     try:
-        col = _get_or_create_collection(client, collection_name, host, port, recreate=recreate)
+        col = _get_or_create_collection(
+            client,
+            collection_name,
+            host,
+            port,
+            recreate=recreate,
+            embedding_file=embedding_file,
+        )
         for i in range(0, len(records), BATCH_SIZE):
             batch = records[i : i + BATCH_SIZE]
             docs = [r.text for r in batch]

@@ -27,11 +27,11 @@ ARG RERANKER_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
 ARG PRELOAD_MODELS=true
 RUN mkdir -p /home/appuser/.cache/huggingface /home/appuser/.cache/sentence-transformers /home/appuser/.cache/chroma && \
     if [ "${PRELOAD_MODELS}" = "true" ]; then \
-      (python3 -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('${EMBEDDING_MODEL}')" \
-       || echo "Aviso: falha no pre-download do modelo ${EMBEDDING_MODEL}; ele sera carregado sob demanda.") && \
+      (python3 -c "from huggingface_hub import hf_hub_download; hf_hub_download(repo_id='${EMBEDDING_MODEL}', filename='onnx/tokenizer.json'); hf_hub_download(repo_id='${EMBEDDING_MODEL}', filename='onnx/model.onnx')" \
+       || echo "Aviso: falha no pre-download ONNX do modelo ${EMBEDDING_MODEL}; ele sera carregado sob demanda.") && \
       if [ -n "${RERANKER_MODEL}" ]; then \
-        (python3 -c "from sentence_transformers import CrossEncoder; CrossEncoder('${RERANKER_MODEL}')" \
-         || echo "Aviso: falha no pre-download do reranker ${RERANKER_MODEL}; ele sera carregado sob demanda."); \
+        (python3 -c "from huggingface_hub import hf_hub_download; hf_hub_download(repo_id='${RERANKER_MODEL}', filename='tokenizer.json'); hf_hub_download(repo_id='${RERANKER_MODEL}', filename='onnx/model_quint8_avx2.onnx')" \
+         || echo "Aviso: falha no pre-download ONNX do reranker ${RERANKER_MODEL}; ele sera carregado sob demanda."); \
       fi; \
     fi && \
     chown -R appuser:appgroup /home/appuser/.cache
