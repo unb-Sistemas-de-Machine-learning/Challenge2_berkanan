@@ -93,7 +93,35 @@ Cada termo da pergunta virou uma métrica de avaliação (seção 6): **"confiá
 
 ## 5. Infraestrutura e MLOps
 
-> `A ESCREVER` — **Caio (R6/R7).** Docker e Compose; CI/CD (testes, guardiões de governança #69 e de segurança/LGPD #74, frontend #81); deploy na Azure (região, custo, HTTPS, desligamento automático); versionamento de prompts (`mlops/prompts/`), índices e manifesto; monitoramento pela tabela `metricas_requisicao` e exportação das evidências (#68, #60).
+### 5.1 Containerização e otimização de imagem (`IMPLEMENTADO`)
+
+- **Orquestração isolada:** `compose.yaml` (desenvolvimento local) e [`infra/azure/compose.prod.yaml`](../../infra/azure/compose.prod.yaml) (produção/staging) executam `backend`, `postgres` (`postgres:16.4-alpine`), `chromadb` (`chromadb/chroma:0.5.20`) e `caddy` (`caddy:2.8.4-alpine` em staging) na rede privada `berkanan_internal`, com *healthchecks* nativos.
+- **Imagem CPU-only enxuta ([`backend/Dockerfile`](../../backend/Dockerfile), PR #46 e PR #75):** base `python:3.12.7-slim-bookworm` rodando sem privilégios de root (`appuser`, UID `10001`). A fixação da wheel CPU-only do PyTorch reduziu a imagem de **10,6 GB para 3,71 GB** (`-65%`). No build de produção, `intfloat/multilingual-e5-base` é pré-baixado e `RERANKER_MODEL=""` evita embutir o cross-encoder desativado na VM.
+
+### 5.2 CI/CD e guardiões automáticos (`.github/workflows/`)
+
+O repositório opera com **8 workflows** declarados em `.github/workflows/` (`IMPLEMENTADO` no backend/MLOps; entrega contínua do frontend `PENDENTE` do código React/Vite por R5):
+
+| Workflow | Escopo e validação | Referência |
+|---|---|---|
+| `ci.yml` | Baseline imutável, testes unitários Python, validação dos Compose e job fullstack/frontend | PR #46, PR #81 |
+| `lint.yml` | Ruff, ShellCheck (`-S warning`) e `yamllint --strict` | PR #70 |
+| `mlops-governance.yml` | Valida `runtime-manifest.yaml`, transição de status em `mlops/prompts/` e alertas de *testset* congelado | PR #69 |
+| `security-and-migrations.yml` | Aplica `migrations/migrate.sh` (`SEED=1`) 2× seguidas em PostgreSQL 16.4 real, testa `vw_*` e escaneia segredos/LGPD no `HEAD` e histórico `git log -p` | PR #74 |
+| `publish-ghcr.yml` e `deploy-azure.yml` | Publica imagem CPU-only no GHCR (`:prod` e `:<sha>`) e faz deploy SSH manual na VM (`workflow_dispatch`, ADR-009) resolvendo a tag pelo último commit em `backend/`, com rollback automático para `PREV_SHA` | PR #46, PR #71 |
+| `deploy-frontend.yml` | Build e publicação automática na `main` para Azure Static Web Apps (`Free`), aguardando `frontend/package.json` e secret `AZURE_STATIC_WEB_APPS_API_TOKEN` (`PENDENTE`) | PR #81 |
+| `export-metrics.yml` | Exportação sob demanda (CSV/JSON) de `metricas_requisicao` e views `vw_*` da VM Azure | PR #68 |
+
+### 5.3 Implantação na Azure, HTTPS e FinOps (`IMPLEMENTADO` para a API)
+
+- **VM de staging e preservação do Desafio 1 (PR #80, ADR-009):** reaproveitada a VM `berkanan` (`Standard_B2als_v2`, 2 vCPUs `AMD EPYC 7763`, `3,8 GiB` RAM + `2 GiB` swap, disco `29 GB` em `northcentralus`), preservando integralmente os volumes do Desafio 1 e mantendo **12 GB livres** (`59%` de uso). Os 4 containers consomem **~1,01 GiB de RAM** em repouso (`backend` `829,5 MiB`, `chromadb` `146,9 MiB`, `postgres` `19,94 MiB`, `caddy` `14,66 MiB`).
+- **HTTPS, borda e NSG (#57):** proxy reverso Caddy `2.8.4-alpine` em `https://berkanan-challenge-2.duckdns.org` com redirecionamento `HTTP → HTTPS (308)`, certificado Let's Encrypt automático, cabeçalhos de segurança (`HSTS`, `nosniff`, `DENY`, `no-referrer`), CORS e teto de payload `512 KB` (`CADDY_MAX_BODY_SIZE`, suportando uploads JPEG de até `300 KB` conforme ADR-002). O NSG expõe apenas `80`, `443` e `22`, bloqueando externamente `5432`, `8000`, `8001` e `2019`.
+- **FinOps (*Azure for Students*):** VM desligada (*Deallocate*) fora das janelas de teste/avaliação, meta de Budget Alert em US$ 20 (#58) e remoção completa planejada após `07/12/2026` (#60).
+
+### 5.4 Versionamento MLOps e monitoramento (ADR-006 e ADR-008)
+
+- **Artefatos versionados (`IMPLEMENTADO`; congelamento final `PENDENTE` em #60):** [`mlops/manifests/runtime-manifest.yaml`](../../mlops/manifests/runtime-manifest.yaml) registra baseline, parâmetros de chunking (`800/150`), coleção ativa (`base_conhecimento_v3`, `1.208` trechos) e limiares de qualidade; os prompts do `nutritional_agent` e `verifier_agent_llm` estão extraídos e versionados como `v1.0` (`EM_BENCHMARK`) em [`mlops/prompts/`](../../mlops/prompts/) (PR #61). A remoção dos campos `not_configured` no manifesto aguarda os fechamentos de `#16`, `#22` e `#24`.
+- **Monitoramento sem Prometheus (`IMPLEMENTADO`, ADR-008):** cada requisição ao backend grava linha de telemetria (sem `image_base64` nem identificadores pessoais, em conformidade com a LGPD) na tabela `metricas_requisicao` do PostgreSQL, agregada por 5 views analíticas `vw_*` ([`migrations/004_metricas.sql`](../../migrations/004_metricas.sql), #7). A exportação final das evidências SQL via `export-metrics.yml` (#68) integra a entrega de `#60`.
 
 ---
 
@@ -196,4 +224,6 @@ O conjunto de teste foi escrito antes do sistema. Ao conferir o gabarito nas fon
 - **Região da VM:** a VM está nos EUA (`northcentralus`), e não no Brasil como previa o ADR-009, por reaproveitar a máquina do Desafio 1. Como o sistema não armazena fotos nem dados de saúde, o impacto para a LGPD é pequeno.
 - **Reranker desligado em produção:** ganha 4 pontos de recall, mas não cabe no orçamento de latência da VM de 2 vCPUs.
 - **Agente de comparação descritivo:** compara os valores, mas não aplica os limites do ALTO EM. O gabarito das perguntas de comparação espera essa indicação.
+- **Modelo quantizado VNNI em CPU sem `avx512_vnni` (`#86`):** conferência na VM de staging confirmou `AMD EPYC 7763` (`SEM avx512_vnni` e `SEM avx512f`); como `backend/chroma_client.py` prioriza `onnx/model_qint8_avx512_vnni.onnx`, há desalinhamento de vetores até a troca para `onnx/model.onnx` (~1,1 GB, compatível com os `12 GB` de disco e `2,3 GiB` de RAM livres na VM) e reindexação (`FORCE_REINDEX=1`) antes de fechar `#34`.
+- **Aplicação frontend e telemetria isolada do OCR (`PENDENTE`):** o pipeline CI/CD do frontend (`#81`) aguarda o código React/Vite (`#48`, `#59`) e o secret `AZURE_STATIC_WEB_APPS_API_TOKEN`; no backend, o retorno antecipado de `image_base64` (pré-confirmação do usuário) ainda não grava registro próprio em `metricas_requisicao` (`#7`).
 - `PENDENTE`: OCR (#18), LLM puro × RAG (#17), conforme o que for entregue até 04/12.
