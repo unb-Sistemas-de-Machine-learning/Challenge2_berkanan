@@ -411,7 +411,7 @@ def nutritional_agent_node(state: AgentState) -> dict:
             "classification_tone": deterministic_tone,
             "warnings": warnings,
         }
-    }
+
     elif model is None:
         resultado = {
             "draft_response": texto_deterministico,
