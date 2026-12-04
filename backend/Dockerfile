@@ -4,9 +4,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    HF_HOME=/app/.cache/huggingface \
-    SENTENCE_TRANSFORMERS_HOME=/app/.cache/sentence-transformers \
-    CHROMA_CACHE_DIR=/app/.cache/chroma \
+    HF_HOME=/home/appuser/.cache/huggingface \
+    SENTENCE_TRANSFORMERS_HOME=/home/appuser/.cache/sentence-transformers \
+    CHROMA_CACHE_DIR=/home/appuser/.cache/chroma \
     APP_ENV=development \
     HOST=0.0.0.0 \
     PORT=8000
@@ -20,12 +20,21 @@ RUN groupadd --gid 10001 appgroup && \
     useradd --uid 10001 --gid appgroup --shell /usr/sbin/nologin --create-home appuser
 
 COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt
-RUN mkdir -p /app/.cache/huggingface /app/.cache/sentence-transformers /app/.cache/chroma
-
-RUN python3 -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')" \
-    || echo "Aviso: falha no pre-download do modelo all-MiniLM-L6-v2; ele sera carregado sob demanda."
-RUN chown -R appuser:appgroup /app/.cache
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch && \
+    pip install --no-cache-dir -r /app/requirements.txt
+ARG EMBEDDING_MODEL=intfloat/multilingual-e5-base
+ARG RERANKER_MODEL=cross-encoder/mmarco-mMiniLMv2-L12-H384-v1
+ARG PRELOAD_MODELS=true
+RUN mkdir -p /home/appuser/.cache/huggingface /home/appuser/.cache/sentence-transformers /home/appuser/.cache/chroma && \
+    if [ "${PRELOAD_MODELS}" = "true" ]; then \
+      (python3 -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('${EMBEDDING_MODEL}')" \
+       || echo "Aviso: falha no pre-download do modelo ${EMBEDDING_MODEL}; ele sera carregado sob demanda.") && \
+      if [ -n "${RERANKER_MODEL}" ]; then \
+        (python3 -c "from sentence_transformers import CrossEncoder; CrossEncoder('${RERANKER_MODEL}')" \
+         || echo "Aviso: falha no pre-download do reranker ${RERANKER_MODEL}; ele sera carregado sob demanda."); \
+      fi; \
+    fi && \
+    chown -R appuser:appgroup /home/appuser/.cache
 
 COPY --chown=appuser:appgroup main.py graph.py schemas.py state.py coordinator.py comparison_agent.py verifier_agent.py nutritional_agent.py rotulagem.py database.py chroma_client.py ocr_extraction.py README.md test_api.sh /app/
 
@@ -36,4 +45,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
     CMD python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=3)" || exit 1
 
-CMD ["uvicorn", "main:api", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "main:api", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

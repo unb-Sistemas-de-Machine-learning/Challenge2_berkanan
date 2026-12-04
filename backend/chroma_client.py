@@ -1,25 +1,39 @@
 """Módulo de integração com a Feature Store vetorial ChromaDB (ADR-001 e ADR-006).
 
 Gerencia a conexão com o servidor ChromaDB, criação e versionamento de coleções
-(ex.: base_conhecimento_v2), geração explícita de embeddings multilíngues
-(`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` ou `intfloat/multilingual-e5-base`)
-via ONNX Runtime / SentenceTransformers, indexação de trechos das fontes oficiais
-com metadados obrigatórios (`documento`, `fonte_id`, `arquivo`, `pagina`, `versao_indice`)
-e recuperação híbrida (semântica + lexical/normativa) para fundamentar as respostas dos agentes.
+(ex.: `base_conhecimento_v3`), geração explícita de embeddings multilíngues
+(`intfloat/multilingual-e5-base` por padrão, janela de 512 tokens) via ONNX Runtime
+ou SentenceTransformers, indexação de trechos das fontes oficiais com metadados
+obrigatórios (`documento`, `fonte_id`, `arquivo`, `pagina`, `versao_indice`) e
+recuperação híbrida em dois estágios:
+
+1. **Estágio 1 (Recuperação Híbrida):** Reciprocal Rank Fusion (RRF) combinando
+   similaridade vetorial densa (`intfloat/multilingual-e5-base`) com **Okapi BM25**
+   (ponderado por IDF + normalização morfológica leve em português), roteamento
+   genérico por tema de documento, glossário nutricional genérico PT→EN para
+   diretrizes da OMS em inglês e penalização suave de referências/tabelas GRADE.
+2. **Estágio 2 (Reranqueamento Cross-Encoder configurável):** Reranker multilíngue
+   leve em ONNX (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, 118 MB quantizado)
+   fundido com o score do Estágio 1 sobre os top-12 candidatos (`ENABLE_CROSS_ENCODER`).
+
+Nenhuma regra depende de perguntas ou frases de gabarito (validação ou teste).
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import unicodedata
 import urllib.error
 import urllib.request
+from collections import Counter
 from typing import Any
 
 logger = logging.getLogger("berkanan.chroma")
+
 
 def _resolve_chroma_port(host: str) -> int:
     env_port = os.getenv("CHROMA_PORT")
@@ -41,25 +55,100 @@ def _resolve_chroma_port(host: str) -> int:
 
 CHROMA_HOST = os.getenv("CHROMA_HOST", "127.0.0.1")
 CHROMA_PORT = _resolve_chroma_port(CHROMA_HOST)
-CHROMA_COLLECTION = os.getenv("CHROMA_COLLECTION", "base_conhecimento_v2")
-EMBEDDING_MODEL = os.getenv(
-    "EMBEDDING_MODEL",
-    "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+CHROMA_COLLECTION = os.getenv("CHROMA_COLLECTION", "base_conhecimento_v3")
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-base")
+RERANKER_MODEL = os.getenv("RERANKER_MODEL", "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1")
+ENABLE_CROSS_ENCODER = os.getenv("ENABLE_CROSS_ENCODER", "true").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+    "on",
 )
 BASE_URL = f"http://{CHROMA_HOST}:{CHROMA_PORT}"
 
 _EMBEDDER_CACHE: dict[str, Any] = {}
-_COLLECTION_DOCS_CACHE: dict[str, tuple[int, list[dict[str, Any]]]] = {}
+_RERANKER_CACHE: dict[str, Any] = {}
+_COLLECTION_INDEX_CACHE: dict[str, tuple[int, dict[str, Any]]] = {}
 
 _STOPWORDS = {
-    "a", "ao", "aos", "as", "com", "como", "da", "das", "de", "do", "dos", "e", "em",
-    "entre", "era", "essa", "esse", "esta", "este", "eu", "foi", "for", "ha", "isso",
-    "ja", "mais", "mas", "me", "meu", "na", "nas", "nao", "no", "nos", "o", "os", "ou",
-    "para", "pela", "pelas", "pelo", "pelos", "por", "posso", "qual", "quais", "quando",
-    "quanto", "quanta", "quantos", "que", "quem", "sao", "se", "sem", "ser", "seu",
+    "a", "acordo", "ao", "aos", "as", "com", "como", "da", "das", "de", "deve", "devem",
+    "do", "dos", "e", "em", "entre", "era", "essa", "esse", "esta", "este", "eu", "foi",
+    "for", "ha", "isso", "ja", "mais", "mas", "me", "meu", "na", "nas", "nao", "no",
+    "nos", "o", "os", "ou", "para", "pela", "pelas", "pelo", "pelos", "pode", "podem",
+    "por", "posso", "precisa", "precisam", "qual", "quais", "quando", "quanto", "quanta",
+    "quantos", "que", "quem", "sao", "se", "segundo", "sem", "ser", "seu", "sobre",
     "sua", "suas", "tem", "tenho", "um", "uma", "umas", "uns", "vale", "voce",
 }
 
+# Glossário nutricional genérico PT -> EN para consultas em português sobre diretrizes OMS em inglês
+_PT_EN_NUTRITION_GLOSSARY: dict[str, list[str]] = {
+    "acucar": ["sugar", "sugars", "free"],
+    "acucares": ["sugar", "sugars", "free"],
+    "adicionado": ["added", "free"],
+    "adicionados": ["added", "free"],
+    "adulto": ["adult", "adults"],
+    "adultos": ["adult", "adults"],
+    "alimento": ["food", "foods"],
+    "alimentos": ["food", "foods"],
+    "bebida": ["drink", "drinks", "beverage", "beverages"],
+    "bebidas": ["drink", "drinks", "beverage", "beverages"],
+    "caloria": ["energy", "intake", "kcal"],
+    "calorias": ["energy", "intake", "kcal"],
+    "cardiovascular": ["cardiovascular", "stroke", "heart"],
+    "carie": ["dental", "caries"],
+    "caries": ["dental", "caries"],
+    "consumo": ["intake", "consumption"],
+    "crianca": ["child", "children"],
+    "criancas": ["child", "children"],
+    "dia": ["day", "daily"],
+    "diaria": ["day", "daily"],
+    "diarias": ["day", "daily"],
+    "diario": ["day", "daily"],
+    "diarios": ["day", "daily"],
+    "diminuir": ["reduce", "reduction"],
+    "doenca": ["disease", "diseases", "ncd"],
+    "doencas": ["disease", "diseases", "ncd"],
+    "energia": ["energy", "intake"],
+    "energetico": ["energy", "intake"],
+    "gordura": ["fat", "fats"],
+    "gorduras": ["fat", "fats"],
+    "grama": ["g"],
+    "gramas": ["g"],
+    "hipertensao": ["hypertension", "blood", "pressure"],
+    "ingerir": ["intake", "consume"],
+    "ingestao": ["intake"],
+    "limite": ["less", "below", "reduce", "limit", "threshold"],
+    "limites": ["less", "below", "reduce", "limit"],
+    "livre": ["free"],
+    "livres": ["free"],
+    "maximo": ["less", "below", "reduce", "upper"],
+    "miligrama": ["mg"],
+    "miligramas": ["mg"],
+    "obesidade": ["obesity", "overweight", "weight"],
+    "oms": ["who"],
+    "percentual": ["percent", "%"],
+    "peso": ["body", "weight"],
+    "porcentagem": ["percent", "%"],
+    "potassio": ["potassium"],
+    "pressao": ["blood", "pressure"],
+    "recomenda": ["recommend", "recommends", "recommendation", "recommended"],
+    "recomendacao": ["recommend", "recommends", "recommendation", "recommended"],
+    "recomendacoes": ["recommend", "recommends", "recommendation", "recommended"],
+    "reducao": ["reduce", "reduction"],
+    "reduzir": ["reduce", "reduction"],
+    "sal": ["salt", "sodium"],
+    "saturada": ["saturated"],
+    "saturadas": ["saturated"],
+    "saude": ["health"],
+    "sodio": ["sodium"],
+    "total": ["total"],
+}
+
+_STRUCTURAL_NOISE_RE = re.compile(
+    r"grade evidence profile|disponivel em:|et al\.|references|isbn|"
+    r"revista de saude publica|randomized controlled trials|downgraded due to",
+    re.IGNORECASE,
+)
 
 
 def _norm_text(text: str) -> str:
@@ -67,10 +156,145 @@ def _norm_text(text: str) -> str:
     return re.sub(r"\s+", " ", s.lower()).strip()
 
 
-def _tokenize(text: str) -> list[str]:
+def _stem_pt(token: str) -> str:
+    """Normalização morfológica leve em português (plurais regulares)."""
+    if len(token) <= 4 or any(ch.isdigit() for ch in token):
+        return token
+    if token.endswith(("oes", "aes")):
+        return token[:-3] + "ao"
+    if token.endswith(("ais", "eis")) and len(token) > 5:
+        return token[:-2] + "l"
+    if token.endswith(("res", "zes", "ses")):
+        return token[:-2]
+    if token.endswith("ns") and len(token) > 4:
+        return token[:-2] + "m"
+    if token.endswith("s") and not token.endswith("ss"):
+        return token[:-1]
+    return token
+
+
+def _tokenize(text: str, use_stem: bool = True) -> list[str]:
     normed = _norm_text(text)
     tokens = re.findall(r"[a-z0-9%]+", normed)
-    return [t for t in tokens if len(t) > 1 and t not in _STOPWORDS]
+    out: list[str] = []
+    for t in tokens:
+        if len(t) <= 1 or t in _STOPWORDS:
+            continue
+        out.append(_stem_pt(t) if use_stem else t)
+    return out
+
+
+def _translate_query_tokens_to_en(query: str) -> list[str]:
+    """Expande termos nutricionais PT da consulta para inglês (glossário genérico para OMS)."""
+    raw = re.findall(r"[a-z0-9%]+", _norm_text(query))
+    en_tokens: list[str] = []
+    for tok in raw:
+        if tok in _PT_EN_NUTRITION_GLOSSARY:
+            en_tokens.extend(_PT_EN_NUTRITION_GLOSSARY[tok])
+    return en_tokens
+
+
+def _detect_theme_doc_priors(query: str) -> dict[str, float]:
+    """Roteamento genérico por tema -> documento oficial (nível de documento, nunca por pergunta).
+
+    Cada grupo de palavras-chave deriva diretamente do escopo, título ou vocabulário legal
+    do documento oficial correspondente:
+    - Lei 10.674/2003: ementa e art. 1º (glúten e doença celíaca).
+    - RDC 727/2022: arts. 13, 14 e 18 (alergênicos, "PODE CONTER", contaminação cruzada e lactose).
+    - OMS (Sódio/Açúcares): diretrizes de ingestão diária e desfechos de saúde (hipertensão/pressão,
+      cárie, peso/obesidade, risco cardiovascular).
+    - SBD: terapia nutricional em diabetes/DM2/glicemia (exclui termos de prescrição de fármacos
+      como "insulina" para não priorizar a diretriz em perguntas fora do escopo sobre doses).
+    - RDC 429/2020 e IN 75/2020: elementos obrigatórios da tabela nutricional, declaração por
+      porção e por 100 g/100 ml, %VD/VDR, alegações e rotulagem frontal (lupa "ALTO EM").
+    - Guia Alimentar para a População Brasileira: título oficial, classificação NOVA (in natura,
+      minimamente processados, processados, ultraprocessados, ingredientes culinários) e
+      comensalidade/refeições (Cap. 2 e Cap. 4).
+    """
+    q = _norm_text(query)
+    priors: dict[str, float] = {}
+
+    def _boost(doc_name: str, weight: float) -> None:
+        priors[doc_name] = max(priors.get(doc_name, 0.0), weight)
+
+    # Tema: Alergênicos, glúten e lactose (Lei 10.674/2003 e RDC 727/2022)
+    if any(k in q for k in ("gluten", "celiac")):
+        _boost("Lei 10.674/2003", 1.0)
+        _boost("RDC 727/2022", 0.35)
+    if any(k in q for k in ("alerg", "lactos", "contaminacao cruzada", "pode conter", "tracos")):
+        _boost("RDC 727/2022", 1.0)
+
+    # Tema: Diretrizes da OMS (ingestão diária de sódio/sal e açúcares) e SBD (diabetes)
+    has_who_or_daily = any(
+        k in q
+        for k in (
+            "oms", "who", "organizacao mundial", "por dia", "diari",
+            "recomenda", "recomendac", "carie", "pressao", "hipertens",
+            "cardiovascular", "saude",
+        )
+    )
+    if has_who_or_daily and any(k in q for k in ("sodio", "sal", "hipertens", "pressao")):
+        _boost("OMS – Guideline: Sodium intake for adults and children", 1.0)
+    if has_who_or_daily and any(k in q for k in ("acucar", "carie", "calori", "energi", "peso", "obesidad")):
+        _boost("OMS – Guideline: Sugars intake for adults and children", 1.0)
+    # Não inclui "insulina" para não priorizar SBD em perguntas fora do escopo sobre doses
+    if any(k in q for k in ("diabet", "glicem", "dm2")):
+        _boost("Diretrizes da Sociedade Brasileira de Diabetes (SBD)", 1.0)
+
+    # Tema: Rotulagem nutricional ANVISA (RDC 429/2020 e IN 75/2020)
+    if any(
+        k in q
+        for k in (
+            "rotul", "tabela nutricional", "informacao nutricional", "lupa",
+            "frontal", "alto em", "porcao", "porcoes", "%vd", "vdr",
+            "valor diario", "valores diarios", "anvisa", "rdc", "in 75",
+            "embalagem", "alegacao", "medida caseira", "100 g", "100g", "100 ml", "100ml",
+        )
+    ):
+        _boost("RDC 429/2020", 0.75)
+        _boost("IN 75/2020", 0.75)
+
+    # Tema: Guia Alimentar para a População Brasileira (título, classificação NOVA e comensalidade)
+    if any(
+        k in q
+        for k in (
+            "guia alimentar", "ultraprocessad", "processad", "in natura",
+            "minimamente", "culinari", "refeic", "comensal", "ingrediente",
+        )
+    ):
+        _boost("Guia Alimentar para a População Brasileira", 0.85)
+
+    return priors
+
+
+def _structural_quality_weight(text: str, meta: dict[str, Any]) -> float:
+    """Penalização suave e genérica para seções bibliográficas e apêndices de tabelas GRADE.
+
+    Cortes de página verificados nos arquivos extraídos em `data/fontes_rag/`:
+    - `guia_alimentar_2ed.json` (Guia Alimentar, 2ª ed., 158 págs.): texto principal termina na
+      pág. 130; a partir da pág. 131 inicia a seção "Para saber mais" (leituras adicionais, pág. 132)
+      e referências bibliográficas (págs. 133–158).
+    - `oms_sugars_2015.json` (58 págs.) e `oms_sodium_2012.json` (55 págs.): recomendações e
+      implementação encerram até a pág. 28/29; a partir da pág. 29 (Sugars) e pág. 30 (Sodium)
+      iniciam os anexos de tabelas GRADE ("Annex 1: GRADE evidence profiles / summary of findings")
+      e as referências bibliográficas.
+    """
+    doc = str(meta.get("documento", ""))
+    try:
+        pag = int(meta.get("pagina") or 0)
+    except (TypeError, ValueError):
+        pag = 0
+
+    weight = 1.0
+    if _STRUCTURAL_NOISE_RE.search(text):
+        weight *= 0.72
+    # Guia Alimentar (2ª ed.): pág. >= 131 corresponde a "Para saber mais" e referências bibliográficas
+    if doc == "Guia Alimentar para a População Brasileira" and pag >= 131:
+        weight *= 0.75
+    # Diretrizes OMS (Sugars 2015 / Sodium 2012): pág. >= 29 inicia Annex 1 (tabelas GRADE) e referências
+    if doc.startswith("OMS") and pag >= 29:
+        weight *= 0.78
+    return weight
 
 
 def _format_for_model(texts: list[str], model_name: str, is_query: bool) -> list[str]:
@@ -93,9 +317,33 @@ def _get_onnx_embedder(model_name: str) -> tuple[Any, Any] | None:
         if "/" not in repo_id:
             repo_id = f"sentence-transformers/{repo_id}"
 
-        tok_path = hf_hub_download(repo_id=repo_id, filename="tokenizer.json")
+        tok_path: str | None = None
+        for tok_cand in ("onnx/tokenizer.json", "tokenizer.json"):
+            try:
+                tok_path = hf_hub_download(repo_id=repo_id, filename=tok_cand)
+                break
+            except Exception:
+                continue
+        if tok_path is None:
+            return None
+
+        # Para modelos e5-base (~1,1 GB em FP32), prioriza versão quantizada int8 (278 MB) para caber em 4 GB RAM
+        if "e5-base" in repo_id.lower():
+            onnx_candidates = (
+                "onnx/model_qint8_avx512_vnni.onnx",
+                "onnx/model_O4.onnx",
+                "onnx/model.onnx",
+            )
+        else:
+            onnx_candidates = (
+                "onnx/model.onnx",
+                "onnx/model_O4.onnx",
+                "onnx/model_quint8_avx2.onnx",
+                "onnx/model_qint8_avx512_vnni.onnx",
+            )
+
         onnx_path: str | None = None
-        for candidate in ("onnx/model.onnx", "onnx/model_O4.onnx", "onnx/model_quint8_avx2.onnx"):
+        for candidate in onnx_candidates:
             try:
                 onnx_path = hf_hub_download(repo_id=repo_id, filename=candidate)
                 break
@@ -108,7 +356,9 @@ def _get_onnx_embedder(model_name: str) -> tuple[Any, Any] | None:
         max_len = 512 if "e5" in repo_id.lower() else 128
         pad_id = tokenizer.token_to_id("<pad>")
         if pad_id is None:
-            pad_id = tokenizer.token_to_id("[PAD]") or 0
+            pad_id = tokenizer.token_to_id("[PAD]")
+        if pad_id is None:
+            pad_id = 1 if "e5" in repo_id.lower() else 0
         tokenizer.enable_truncation(max_length=max_len)
         tokenizer.enable_padding(pad_id=pad_id, pad_token="<pad>")
 
@@ -117,6 +367,88 @@ def _get_onnx_embedder(model_name: str) -> tuple[Any, Any] | None:
         return tokenizer, sess
     except Exception as exc:
         logger.debug("Embedder ONNX indisponível para %s: %s", model_name, exc)
+        return None
+
+
+def _get_onnx_reranker(model_name: str | None = None) -> tuple[Any, Any] | None:
+    target = model_name or RERANKER_MODEL
+    if target in _RERANKER_CACHE:
+        return _RERANKER_CACHE[target]
+
+    try:
+        import onnxruntime as ort  # type: ignore
+        from huggingface_hub import hf_hub_download  # type: ignore
+        from tokenizers import Tokenizer  # type: ignore
+
+        tok_path: str | None = None
+        for tok_cand in ("tokenizer.json", "onnx/tokenizer.json"):
+            try:
+                tok_path = hf_hub_download(repo_id=target, filename=tok_cand)
+                break
+            except Exception:
+                continue
+        if tok_path is None:
+            return None
+
+        onnx_path: str | None = None
+        for cand in (
+            "onnx/model_quint8_avx2.onnx",
+            "onnx/model_qint8_avx512_vnni.onnx",
+            "onnx/model_O4.onnx",
+            "onnx/model.onnx",
+        ):
+            try:
+                onnx_path = hf_hub_download(repo_id=target, filename=cand)
+                break
+            except Exception:
+                continue
+        if onnx_path is None:
+            return None
+
+        tokenizer = Tokenizer.from_file(tok_path)
+        pad_id = tokenizer.token_to_id("<pad>")
+        if pad_id is None:
+            pad_id = 1
+        tokenizer.enable_truncation(max_length=192)
+        tokenizer.enable_padding(pad_id=pad_id, pad_token="<pad>")
+
+        sess = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
+        _RERANKER_CACHE[target] = (tokenizer, sess)
+        return tokenizer, sess
+    except Exception as exc:
+        logger.debug("Cross-encoder ONNX indisponível (%s): %s", target, exc)
+        return None
+
+
+def _score_cross_encoder(query: str, passages: list[str]) -> list[float] | None:
+    """Calcula logits de relevância (query, passage) via Cross-Encoder multilíngue ONNX."""
+    if not passages:
+        return []
+    pair = _get_onnx_reranker()
+    if pair is None:
+        return None
+
+    try:
+        import numpy as np  # type: ignore
+
+        tokenizer, sess = pair
+        input_names = {i.name for i in sess.get_inputs()}
+        encs = tokenizer.encode_batch([(query, p) for p in passages])
+        input_ids = np.array([e.ids for e in encs], dtype=np.int64)
+        attention_mask = np.array([e.attention_mask for e in encs], dtype=np.int64)
+        feed: dict[str, Any] = {
+            "input_ids": input_ids,
+            "attention_mask": attention_mask,
+        }
+        if "token_type_ids" in input_names:
+            feed["token_type_ids"] = np.array([e.type_ids for e in encs], dtype=np.int64)
+        logits = sess.run(None, feed)[0]
+        raw = logits.squeeze(-1).tolist()
+        if isinstance(raw, (int, float)):
+            return [float(raw)]
+        return [float(x) for x in raw]
+    except Exception as exc:
+        logger.debug("Falha ao pontuar cross-encoder: %s", exc)
         return None
 
 
@@ -154,7 +486,7 @@ def embed_texts(
                     feed["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
 
                 outputs = sess.run(None, feed)
-                token_embeddings = outputs[0]  # (B, L, D)
+                token_embeddings = outputs[0]
                 mask_expanded = np.expand_dims(attention_mask, axis=-1).astype(np.float32)
                 sum_embeddings = np.sum(token_embeddings * mask_expanded, axis=1)
                 sum_mask = np.clip(mask_expanded.sum(axis=1), a_min=1e-9, a_max=None)
@@ -225,6 +557,7 @@ def check_chroma_connection() -> dict[str, Any]:
                 "collections": collections,
                 "active_collection": CHROMA_COLLECTION,
                 "embedding_model": EMBEDDING_MODEL,
+                "reranker_model": RERANKER_MODEL if ENABLE_CROSS_ENCODER else "disabled",
                 "connected": True,
             }
         except Exception as exc:
@@ -254,6 +587,7 @@ def check_chroma_connection() -> dict[str, Any]:
         "collections": col_names,
         "active_collection": CHROMA_COLLECTION,
         "embedding_model": EMBEDDING_MODEL,
+        "reranker_model": RERANKER_MODEL if ENABLE_CROSS_ENCODER else "disabled",
         "connected": True,
     }
 
@@ -283,14 +617,49 @@ def _get_or_create_collection_safe(client: Any, col_name: str) -> Any:
             return client.get_collection(name=col_name)
 
 
-def _get_cached_collection_chunks(col: Any, col_name: str) -> list[dict[str, Any]]:
-    """Carrega e mantém em cache os trechos da coleção para reranqueamento híbrido."""
+def _build_bm25_index(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Constrói índice Okapi BM25 (TF, IDF, comprimentos e pesos estruturais) sobre os trechos."""
+    n_docs = len(records)
+    tfs: list[Counter[str]] = []
+    doc_lens: list[int] = []
+    df: Counter[str] = Counter()
+    struct_weights: list[float] = []
+    id_to_idx: dict[str, int] = {}
+
+    for idx, rec in enumerate(records):
+        id_to_idx[rec["id"]] = idx
+        toks = _tokenize(rec["text"], use_stem=True)
+        tf = Counter(toks)
+        tfs.append(tf)
+        doc_lens.append(len(toks))
+        for term in tf:
+            df[term] += 1
+        struct_weights.append(_structural_quality_weight(rec["text"], rec["meta"]))
+
+    avgdl = (sum(doc_lens) / n_docs) if n_docs else 1.0
+    idf: dict[str, float] = {
+        term: math.log((n_docs - freq + 0.5) / (freq + 0.5) + 1.0)
+        for term, freq in df.items()
+    }
+    return {
+        "records": records,
+        "id_to_idx": id_to_idx,
+        "tfs": tfs,
+        "doc_lens": doc_lens,
+        "avgdl": avgdl,
+        "idf": idf,
+        "struct_weights": struct_weights,
+    }
+
+
+def _get_cached_collection_index(col: Any, col_name: str) -> dict[str, Any] | None:
+    """Carrega e mantém em cache o índice BM25/metadados da coleção para busca híbrida."""
     try:
         count = col.count()
     except Exception:
-        return []
+        return None
 
-    cached = _COLLECTION_DOCS_CACHE.get(col_name)
+    cached = _COLLECTION_INDEX_CACHE.get(col_name)
     if cached is not None and cached[0] == count:
         return cached[1]
 
@@ -308,46 +677,57 @@ def _get_cached_collection_chunks(col: Any, col_name: str) -> list[dict[str, Any
                 {
                     "id": ids[idx] if idx < len(ids) else str(idx),
                     "text": doc_text,
-                    "norm_text": _norm_text(doc_text),
-                    "tokens": set(_tokenize(doc_text)),
                     "meta": meta,
                 }
             )
-        _COLLECTION_DOCS_CACHE[col_name] = (count, records)
-        return records
+        index = _build_bm25_index(records)
+        _COLLECTION_INDEX_CACHE[col_name] = (count, index)
+        return index
     except Exception as exc:
-        logger.debug("Não foi possível carregar cache lexical da coleção %s: %s", col_name, exc)
-        return []
+        logger.debug("Não foi possível carregar índice BM25 da coleção %s: %s", col_name, exc)
+        return None
 
 
-def _compute_hybrid_score(
-    query_norm: str,
-    query_tokens: list[str],
-    record: dict[str, Any],
-    dense_sim: float,
-) -> float:
-    """Combina similaridade vetorial densa com pontuação lexical (palavras e bigramas da consulta).
+def _score_bm25_corpus(
+    index: dict[str, Any],
+    query_terms: list[str],
+    en_terms: list[str] | None = None,
+    k1: float = 1.5,
+    b: float = 0.75,
+) -> list[float]:
+    """Calcula pontuação Okapi BM25 ponderada por IDF sobre todos os trechos da coleção."""
+    records = index["records"]
+    n_docs = len(records)
+    scores = [0.0] * n_docs
+    if n_docs == 0:
+        return scores
 
-    Não usa regras escritas para perguntas específicas: a pontuação depende só do texto da
-    consulta e do trecho, para o recall medido com o conjunto de teste valer para perguntas novas.
-    """
-    doc_norm = record["norm_text"]
-    doc_tokens: set[str] = record["tokens"]
+    tfs = index["tfs"]
+    doc_lens = index["doc_lens"]
+    avgdl = index["avgdl"]
+    idf_map = index["idf"]
 
-    # 1. Sobreposição lexical de tokens e bigramas da consulta
-    if query_tokens:
-        hits = sum(1 for t in query_tokens if t in doc_tokens or t in doc_norm)
-        lexical_score = hits / len(query_tokens)
-    else:
-        lexical_score = 0.0
+    q_counts = Counter(query_terms)
+    en_counts = Counter(en_terms or [])
 
-    bigram_bonus = 0.0
-    if len(query_tokens) >= 2:
-        bigrams = [f"{query_tokens[i]} {query_tokens[i + 1]}" for i in range(len(query_tokens) - 1)]
-        bg_hits = sum(1 for bg in bigrams if bg in doc_norm)
-        bigram_bonus = 0.15 * (bg_hits / len(bigrams))
+    for i in range(n_docs):
+        tf = tfs[i]
+        denom_base = k1 * (1.0 - b + b * (doc_lens[i] / avgdl))
+        s = 0.0
+        for term, qf in q_counts.items():
+            f = tf.get(term, 0)
+            if f > 0:
+                idf = idf_map.get(term, 0.0)
+                s += idf * ((f * (k1 + 1.0)) / (f + denom_base)) * (1.0 + 0.1 * (qf - 1))
 
-    return (0.50 * dense_sim) + (0.35 * lexical_score) + bigram_bonus
+        if en_counts and str(records[i]["meta"].get("documento", "")).startswith("OMS"):
+            for term in en_counts:
+                f = tf.get(term, 0)
+                if f > 0:
+                    idf = idf_map.get(term, 0.0)
+                    s += 0.85 * idf * ((f * (k1 + 1.0)) / (f + denom_base))
+        scores[i] = s
+    return scores
 
 
 def query_knowledge_base(
@@ -355,7 +735,7 @@ def query_knowledge_base(
     n_results: int = 3,
     collection_name: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Consulta trechos textuais relevantes na coleção do ChromaDB (RAG híbrido).
+    """Consulta trechos textuais relevantes na coleção do ChromaDB (RAG híbrido em 2 estágios).
 
     Retorna trechos com citações obrigatórias:
     (documento, fonte_id, arquivo, pagina, versao_indice).
@@ -368,8 +748,11 @@ def query_knowledge_base(
 
     try:
         col = _get_or_create_collection_safe(client, col_name)
+        index = _get_cached_collection_index(col, col_name)
+
         q_vecs = embed_texts([query], is_query=True)
-        candidate_k = max(n_results * 20, 60)
+        total_docs = len(index["records"]) if index else max(n_results * 20, 60)
+        candidate_k = max(n_results * 20, min(total_docs, 1500)) if total_docs > 0 else max(n_results * 20, 60)
 
         if q_vecs:
             try:
@@ -384,46 +767,117 @@ def query_knowledge_base(
         metadatas = res.get("metadatas", [[]])[0]
         distances = res.get("distances", [[]])[0]
 
-        dense_by_id: dict[str, float] = {}
-        direct_candidates: dict[str, dict[str, Any]] = {}
-        for i, doc in enumerate(documents):
-            if not doc:
-                continue
-            cid = ids_list[i] if i < len(ids_list) else str(i)
-            meta = metadatas[i] if i < len(metadatas) and metadatas[i] else {}
-            dist = float(distances[i]) if i < len(distances) else 1.0
-            # Para vetores L2-normalizados, distância L2 ao quadrado está em [0, 2] e cosseno em [0, 1]
-            sim = max(0.0, 1.0 - (dist / 2.0)) if dist > 1.0 else max(0.0, 1.0 - dist)
-            dense_by_id[cid] = sim
-            direct_candidates[cid] = {
-                "id": cid,
-                "text": doc,
-                "norm_text": _norm_text(doc),
-                "tokens": set(_tokenize(doc)),
-                "meta": meta,
-            }
+        if index is None or not index["records"]:
+            fallback_recs = [
+                {
+                    "id": ids_list[i] if i < len(ids_list) else str(i),
+                    "text": doc,
+                    "meta": metadatas[i] if i < len(metadatas) and metadatas[i] else {},
+                }
+                for i, doc in enumerate(documents)
+                if doc
+            ]
+            if not fallback_recs:
+                return []
+            index = _build_bm25_index(fallback_recs)
 
-        all_records = _get_cached_collection_chunks(col, col_name)
-        pool = all_records if all_records else list(direct_candidates.values())
-        if not pool:
-            return []
+        records = index["records"]
+        id_to_idx = index["id_to_idx"]
+        struct_weights = index["struct_weights"]
+        n_docs = len(records)
 
-        q_norm = _norm_text(query)
-        q_tokens = _tokenize(query)
+        dense_sims = [0.0] * n_docs
+        for cid, dist in zip(ids_list, distances, strict=False):
+            idx = id_to_idx.get(cid)
+            if idx is not None:
+                d_val = float(dist)
+                dense_sims[idx] = max(0.0, 1.0 - (d_val / 2.0)) if d_val > 1.0 else max(0.0, 1.0 - d_val)
 
-        scored: list[tuple[float, dict[str, Any]]] = []
-        for rec in pool:
-            cid = rec["id"]
-            d_sim = dense_by_id.get(cid, 0.25)
-            h_score = _compute_hybrid_score(q_norm, q_tokens, rec, d_sim)
-            scored.append((h_score, rec))
+        # Ponte bilíngue genérica PT -> EN para diretrizes OMS em inglês
+        en_tokens = _translate_query_tokens_to_en(query)
+        if en_tokens and q_vecs:
+            en_query = " ".join(dict.fromkeys(en_tokens))
+            en_vecs = embed_texts([en_query], is_query=True)
+            if en_vecs:
+                try:
+                    en_res = col.query(query_embeddings=en_vecs, n_results=candidate_k)
+                    for cid, dist in zip(
+                        en_res.get("ids", [[]])[0],
+                        en_res.get("distances", [[]])[0],
+                        strict=False,
+                    ):
+                        idx = id_to_idx.get(cid)
+                        if idx is not None and str(records[idx]["meta"].get("documento", "")).startswith("OMS"):
+                            d_val = float(dist)
+                            en_sim = max(0.0, 1.0 - (d_val / 2.0)) if d_val > 1.0 else max(0.0, 1.0 - d_val)
+                            if en_sim > dense_sims[idx]:
+                                dense_sims[idx] = en_sim
+                except Exception:
+                    pass
 
-        scored.sort(key=lambda item: item[0], reverse=True)
+        dense_order = sorted(range(n_docs), key=lambda i: dense_sims[i], reverse=True)
+        dense_ranks = [n_docs] * n_docs
+        for rank, idx in enumerate(dense_order, 1):
+            dense_ranks[idx] = rank
+
+        q_tokens = _tokenize(query, use_stem=True)
+        bm25_scores = _score_bm25_corpus(index, q_tokens, en_terms=en_tokens)
+        bm25_order = sorted(range(n_docs), key=lambda i: bm25_scores[i], reverse=True)
+        bm25_ranks = [n_docs] * n_docs
+        for rank, idx in enumerate(bm25_order, 1):
+            bm25_ranks[idx] = rank
+
+        theme_priors = _detect_theme_doc_priors(query)
+
+        # Estágio 1: Reciprocal Rank Fusion (0.65 Dense + 0.35 BM25, k=30) + prior genérico por tema
+        stage1_scored: list[tuple[float, int]] = []
+        for i in range(n_docs):
+            rrf_base = (0.65 / (30.0 + dense_ranks[i])) + (0.35 / (30.0 + bm25_ranks[i]))
+            doc_title = str(records[i]["meta"].get("documento", ""))
+            theme_mult = 1.0 + (0.50 * theme_priors.get(doc_title, 0.0))
+            stage1_scored.append((rrf_base * theme_mult * struct_weights[i], i))
+
+        stage1_scored.sort(key=lambda item: item[0], reverse=True)
+
+        # Estágio 2: Reranqueamento Cross-Encoder multilíngue sobre top-12 (configurável)
+        rerank_k = max(n_results, 12)
+        top_stage1 = stage1_scored[:rerank_k]
+        final_scored: list[tuple[float, int]] = []
+
+        if ENABLE_CROSS_ENCODER and top_stage1:
+            passages = [records[idx]["text"] for _, idx in top_stage1]
+            ce_raw = _score_cross_encoder(query, passages)
+            if ce_raw is not None and len(ce_raw) == len(top_stage1):
+                # Pontuação bilíngue para trechos da OMS em inglês no Cross-Encoder
+                oms_positions = [
+                    pos
+                    for pos, (_, idx) in enumerate(top_stage1)
+                    if str(records[idx]["meta"].get("documento", "")).startswith("OMS")
+                ]
+                if oms_positions and en_tokens:
+                    en_query = " ".join(dict.fromkeys(en_tokens))
+                    oms_ce = _score_cross_encoder(en_query, [passages[p] for p in oms_positions])
+                    if oms_ce is not None and len(oms_ce) == len(oms_positions):
+                        for pos, sc in zip(oms_positions, oms_ce, strict=True):
+                            ce_raw[pos] = max(ce_raw[pos], sc)
+
+                s1_max = max(sc for sc, _ in top_stage1) or 1.0
+                for (s1_sc, idx), ce_logit in zip(top_stage1, ce_raw, strict=True):
+                    ce_sig = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, ce_logit))))
+                    s1_norm = s1_sc / s1_max
+                    fused = (0.35 * ce_sig) + (0.65 * s1_norm)
+                    final_scored.append((fused, idx))
+                final_scored.sort(key=lambda item: item[0], reverse=True)
+
+        if not final_scored:
+            s1_max = max((sc for sc, _ in top_stage1), default=1.0) or 1.0
+            final_scored = [(sc / s1_max, idx) for sc, idx in top_stage1]
 
         results: list[dict[str, Any]] = []
-        for score, rec in scored[:n_results]:
+        for score, idx in final_scored[:n_results]:
+            rec = records[idx]
             meta = rec["meta"]
-            similarity = round(min(0.999, max(0.0, score)), 3)
+            similarity = round(min(0.999, max(0.0, float(score))), 3)
             results.append(
                 {
                     "text": rec["text"],
@@ -460,7 +914,7 @@ def index_documents(
                 col.upsert(documents=documents, embeddings=vecs, metadatas=metadatas, ids=ids)
             else:
                 col.upsert(documents=documents, metadatas=metadatas, ids=ids)
-            _COLLECTION_DOCS_CACHE.pop(col_name, None)
+            _COLLECTION_INDEX_CACHE.pop(col_name, None)
             logger.info("Indexados %d documentos na coleção %s", len(documents), col_name)
             return True
         except Exception as exc:

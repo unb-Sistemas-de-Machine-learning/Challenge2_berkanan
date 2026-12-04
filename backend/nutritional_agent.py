@@ -30,6 +30,18 @@ AVISO_SAUDAVEL = (
 )
 
 
+MIN_GEMINI_TIMEOUT_MS = 10000
+DEFAULT_GEMINI_TIMEOUT_MS = 15000
+
+
+def _get_gemini_timeout_ms() -> int:
+    try:
+        timeout_ms = int(os.getenv("LLM_TIMEOUT_MS", str(DEFAULT_GEMINI_TIMEOUT_MS)))
+    except (TypeError, ValueError):
+        timeout_ms = DEFAULT_GEMINI_TIMEOUT_MS
+    return max(timeout_ms, MIN_GEMINI_TIMEOUT_MS)
+
+
 def _get_gemini_model() -> Any | None:
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key or api_key.startswith("replace_with"):
@@ -46,7 +58,7 @@ def _get_gemini_model() -> Any | None:
 
         client = genai.Client(
             api_key=api_key,
-            http_options=types.HttpOptions(timeout=8000),
+            http_options=types.HttpOptions(timeout=_get_gemini_timeout_ms()),
         )
         return client
     except Exception as exc:
@@ -214,6 +226,7 @@ def _deterministic_classification(
 
 
 def nutritional_agent_node(state: AgentState) -> dict:
+    modo = state.get("modo_execucao") or "rag"
     print("-> Agente Nutricional chamando RAG e Gemini...")
 
     dados_produto = state.get("extracted_ocr_data") or {}
@@ -222,7 +235,15 @@ def nutritional_agent_node(state: AgentState) -> dict:
 
     llm_calls = state.get("llm_calls", 0)
     tipo_alimento = dados_produto.get("tipo_alimento")
-    if tipo_alimento not in {"liquido", "solido"}:
+    has_product_data = tipo_alimento is not None or any(
+        isinstance(value, (int, float)) and not isinstance(value, bool)
+        for value in dados_produto.values()
+    )
+    is_qa_without_product = (
+        state.get("request_type") == "qa"
+        and not has_product_data
+    )
+    if tipo_alimento not in {"liquido", "solido"} and not is_qa_without_product:
         return {
             "draft_response": (
                 "Não há evidência suficiente para concluir a análise sem a "
@@ -246,36 +267,37 @@ def nutritional_agent_node(state: AgentState) -> dict:
         query = "Rótulo nutricional açúcar gordura saturada sódio alergênicos IN 75 RDC 429"
 
     matched_sources: list[dict[str, Any]] = []
-    chroma_host = os.getenv("CHROMA_HOST", "127.0.0.1")
-    chroma_port = int(os.getenv("CHROMA_PORT", "8000"))
-    try:
-        with socket.create_connection((chroma_host, chroma_port), timeout=0.5):
-            pass
-    except OSError:
-        chroma_reachable = False
-    else:
-        chroma_reachable = True
-
-    if chroma_reachable:
-        result_queue: queue.Queue[list[dict[str, Any]]] = queue.Queue(maxsize=1)
-        rag_started_at = time.perf_counter()
-
-        def _rag_lookup() -> None:
-            try:
-                result_queue.put(query_knowledge_base(str(query), n_results=3) or [])
-            except Exception as exc:
-                logger.warning("Consulta RAG indisponível: %s", exc)
-                result_queue.put([])
-
-        rag_thread = threading.Thread(target=_rag_lookup, daemon=True)
-        rag_thread.start()
+    if modo == "rag":
+        chroma_host = os.getenv("CHROMA_HOST", "127.0.0.1")
+        chroma_port = int(os.getenv("CHROMA_PORT", "8000"))
         try:
-            matched_sources = result_queue.get(timeout=5.0)
-        except queue.Empty:
-            logger.warning("Consulta RAG excedeu o timeout de 5 segundos.")
-        finally:
-            rag_elapsed_ms = int((time.perf_counter() - rag_started_at) * 1000)
-            print(f"-> RAG: consulta concluida em {rag_elapsed_ms} ms")
+            with socket.create_connection((chroma_host, chroma_port), timeout=0.5):
+                pass
+        except OSError:
+            chroma_reachable = False
+        else:
+            chroma_reachable = True
+
+        if chroma_reachable:
+            result_queue: queue.Queue[list[dict[str, Any]]] = queue.Queue(maxsize=1)
+            rag_started_at = time.perf_counter()
+
+            def _rag_lookup() -> None:
+                try:
+                    result_queue.put(query_knowledge_base(str(query), n_results=3) or [])
+                except Exception as exc:
+                    logger.warning("Consulta RAG indisponível: %s", exc)
+                    result_queue.put([])
+
+            rag_thread = threading.Thread(target=_rag_lookup, daemon=True)
+            rag_thread.start()
+            try:
+                matched_sources = result_queue.get(timeout=5.0)
+            except queue.Empty:
+                logger.warning("Consulta RAG excedeu o timeout de 5 segundos.")
+            finally:
+                rag_elapsed_ms = int((time.perf_counter() - rag_started_at) * 1000)
+                print(f"-> RAG: consulta concluida em {rag_elapsed_ms} ms")
     contexto = "\n\n".join(
         f"[Fonte: {item.get('source_title') or item.get('source')}] {item.get('text', '')}"
         for item in matched_sources
@@ -283,9 +305,10 @@ def nutritional_agent_node(state: AgentState) -> dict:
     )
 
     limites, fallback_warnings = _load_rotulagem_limits()
-    classificacao_deterministica = _deterministic_nutrition_analysis(
-        dados_produto,
-        limites,
+    classificacao_deterministica = (
+        _deterministic_nutrition_analysis(dados_produto, limites)
+        if has_product_data
+        else {}
     )
     alto_em = classificacao_deterministica.get("alto_em", [])
     inconsistencias = classificacao_deterministica.get("inconsistencias", [])
@@ -310,7 +333,7 @@ def nutritional_agent_node(state: AgentState) -> dict:
 
     contem = dados_produto.get("alergicos_contem")
     pode_conter = dados_produto.get("alergicos_pode_conter")
-    if contem is None and pode_conter is None:
+    if has_product_data and contem is None and pode_conter is None:
         warnings.append(
             "Não foi possível ler a linha ALÉRGICOS; confira a embalagem."
         )
@@ -328,52 +351,66 @@ def nutritional_agent_node(state: AgentState) -> dict:
     llm_limit = _get_llm_call_limit()
     resultado: dict[str, Any]
 
-    regra_anexo_xvi = classificacao_deterministica.get("regra_anexo_xvi")
+    texto_deterministico = ""
 
-    if classificacao_deterministica.get("lupa_vedada"):
-        if regra_anexo_xvi == "condicional":
-            texto_deterministico = (
-                "Os valores nutricionais foram comparados aos limites do Anexo XV. "
-                "Esta categoria está sujeita às condições previstas no Anexo XVI. "
-                "A aplicação da regra depende da composição do produto e dos "
-                "ingredientes adicionados. Portanto, o sistema não declara o selo "
-                "ALTO EM. Consulte os valores, os limites e o aviso normativo "
-                "para entender a avaliação."
-            )
+    if has_product_data:
+        regra_anexo_xvi = classificacao_deterministica.get("regra_anexo_xvi")
+
+        if classificacao_deterministica.get("lupa_vedada"):
+            if regra_anexo_xvi == "condicional":
+                texto_deterministico = (
+                    "Os valores nutricionais foram comparados aos limites do Anexo XV. "
+                    "Esta categoria está sujeita às condições previstas no Anexo XVI. "
+                    "A aplicação da regra depende da composição do produto e dos "
+                    "ingredientes adicionados. Portanto, o sistema não declara o selo "
+                    "ALTO EM. Consulte os valores, os limites e o aviso normativo "
+                    "para entender a avaliação."
+                )
+            else:
+                texto_deterministico = (
+                    "Os valores nutricionais foram comparados aos limites do Anexo XV. "
+                    "O produto está abrangido pela vedação prevista no Anexo XVI. "
+                    "Portanto, o sistema não declara o selo ALTO EM. Consulte os "
+                    "valores, os limites e o aviso normativo para entender a avaliação."
+                )
         else:
+            alto_texto = (
+                ", ".join(alto_em)
+                if alto_em
+                else "nenhum dos limites avaliados"
+            )
             texto_deterministico = (
-                "Os valores nutricionais foram comparados aos limites do Anexo XV. "
-                "O produto está abrangido pela vedação prevista no Anexo XVI. "
-                "Portanto, o sistema não declara o selo ALTO EM. Consulte os "
-                "valores, os limites e o aviso normativo para entender a avaliação."
+                "Análise determinística concluída. "
+                f"Classificação ALTO EM: {alto_texto}. "
+                "Os valores e limites foram obtidos do rótulo confirmado "
+                "e da norma IN 75/2020."
             )
     else:
-        alto_texto = (
-            ", ".join(alto_em)
-            if alto_em
-            else "nenhum dos limites avaliados"
-        )
         texto_deterministico = (
-            "Análise determinística concluída. "
-            f"Classificação ALTO EM: {alto_texto}. "
-            "Os valores e limites foram obtidos do rótulo confirmado "
-            "e da norma IN 75/2020."
+            "Não foram fornecidos dados de produto para realizar uma "
+            "análise nutricional determinística."
         )
 
-    if not matched_sources:
-        if classificacao_deterministica.get("lupa_vedada"):
+    if modo == "rag" and not matched_sources:
+        if has_product_data and classificacao_deterministica.get("lupa_vedada"):
             draft_response = texto_deterministico
+        elif has_product_data:
+            draft_response = (
+                "Não há evidência suficiente nas fontes recuperadas para "
+                "sustentar uma explicação normativa completa. "
+                + texto_deterministico
+            )
         else:
             draft_response = (
-            "Não há evidência suficiente nas fontes recuperadas para "
-            "sustentar uma explicação normativa completa. "
-            + texto_deterministico
-        )
+                "Não há evidência suficiente nas fontes recuperadas para "
+                "responder à pergunta. Nenhum dado de produto foi fornecido."
+            )
 
         resultado = {
             "draft_response": draft_response,
             "classification_tone": deterministic_tone,
             "warnings": warnings,
+        }
     }
     elif model is None:
         resultado = {
@@ -397,6 +434,12 @@ def nutritional_agent_node(state: AgentState) -> dict:
             }
         else:
             llm_calls += 1
+            classificacao_prompt = (
+                "Classificação determinística já calculada por código:\n"
+                f"{json.dumps(classificacao_deterministica, ensure_ascii=False)}"
+                if has_product_data
+                else "Classificação determinística não aplicável: pergunta sem dados de produto."
+            )
             prompt = f"""
 Contexto oficial recuperado:
 {contexto}
@@ -404,8 +447,7 @@ Contexto oficial recuperado:
 Dados confirmados do produto:
 {json.dumps(dados_produto, ensure_ascii=False)}
 
-Classificação determinística já calculada por código:
-{json.dumps(classificacao_deterministica, ensure_ascii=False)}
+{classificacao_prompt}
 
 REGRAS OBRIGATÓRIAS DO ANEXO XVI:
 
@@ -487,5 +529,6 @@ Responda apenas JSON válido com:
         "warnings": merged_warnings,
         "rag_context": [item["text"] for item in matched_sources if item.get("text")],
         "matched_sources": matched_sources,
+        "modo_execucao": modo,
         "llm_calls": llm_calls,
     }
