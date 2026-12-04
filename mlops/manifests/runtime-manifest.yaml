@@ -2,41 +2,45 @@ schema_version: "1.0"
 manifest_type: "mlops_runtime_configuration"
 project: "Challenge 2 Berkanan"
 maintained_by: "Equipe Berkanan (R1 a R7 — Governança MLOps R7)"
-last_updated: "2026-11-25"
+last_updated: "2026-12-04"
 
 configuration:
-  config_id: "cfg-main-staging-ready-2026-11-25"
+  config_id: "cfg-main-staging-pre-freeze-2026-12-04"
   environment: "development / azure-staging"
-  status: "PARTIAL_INTEGRATION_STAGING_READY"
+  status: "STAGING_OPERATIONAL_AWAITING_FINAL_BENCHMARKS"
   code_baseline_id: "backend-whatsapp-v0.1.0"
-  code_git_commit: "9af6402d4c2d592e58a374a634939e928f6842cf"
+  code_git_commit: "159a249"
   implemented_in_main:
     - "backend/coordinator.py (roteamento deterministico por regras)"
-    - "backend/nutritional_agent.py (agente nutricional com Gemini + RAG + IN 75/TACO)"
+    - "backend/nutritional_agent.py (agente nutricional com Gemini timeout >= 10s via PR #88 + RAG + modo llm_puro via PR #87 + IN 75/TACO)"
     - "backend/comparison_agent.py (comparacao deterministica)"
-    - "backend/verifier_agent.py (verificador por regras Config. B e por LLM Config. C)"
+    - "backend/verifier_agent.py (verificador por regras Config. B e por LLM Config. C, timeout >= 10s via PR #88)"
     - "backend/rotulagem.py (calculo deterministico ALTO EM IN 75/2020 + excecoes do Anexo XVI via PR #45)"
-    - "backend/ocr_extraction.py (OCR pytesseract + regex RDC 429, alergenicos e consistencia)"
-    - "backend/main.py e backend/schemas.py (verifier_mode, llm_calls reais e aquecimento RAG assincrono)"
-    - "backend/database.py e backend/chroma_client.py (PostgreSQL + ChromaDB sem regras viciadas)"
-    - "migrations/001 a 012 + scripts/ingest_chroma.py (base_conhecimento_v3)"
-    - "mlops/experiments/ (conjunto_validacao.csv, gabarito_fotos/ por pessoa e comparar_llm.py)"
+    - "backend/ocr_extraction.py (OCR pytesseract + regex RDC 429, alergenicos e consistencia via PR #39/#76)"
+    - "backend/main.py e backend/schemas.py (confirmed_data/comparison_data via PR #72, modo_execucao via PR #87 e aquecimento RAG assincrono)"
+    - "backend/database.py e backend/chroma_client.py (PostgreSQL + ChromaDB base_conhecimento_v3 via PR #75)"
+    - "migrations/001 a 012 + scripts/ingest_chroma.py (base_conhecimento_v3 + CHECKs TACO #76)"
+    - ".github/workflows/ (8 workflows: ci, lint, mlops-governance, security-and-migrations, publish-ghcr, deploy-azure, deploy-frontend, export-metrics)"
+    - "mlops/experiments/ (conjunto_validacao, conjunto_cego #78, gabarito_fotos e benchmark run.py com rastreabilidade #63)"
   pending_or_in_pr:
-    - "frontend/: aplicacao web Mobile First React + Vite + Tailwind (R5)"
+    - "frontend/: aplicacao web Mobile First React + Vite + Tailwind (PR #95 em revisao; issues #48 e #59)"
+    - "backend/chroma_client.py: correcao ONNX sem AVX512-VNNI e reindexacao da VM (issue #86)"
 
 execution_trace:
-  experiment_id: "not_configured"
-  execution_timestamp_utc: "not_configured"
-  executed_by: "not_configured"
+  experiment_id: "pending_final_freeze_issue_60"
+  execution_timestamp_utc: "2026-12-04"
+  executed_by: "Equipe Berkanan (R6/R7 staging sync)"
 
 llm:
   primary_provider: "gemini"
-  primary_model_name: "not_configured (aguardando fechamento do benchmark #17/#22)"
-  primary_model_version: "not_configured"
+  primary_model_name: "gemini-3.8-flash"
+  primary_model_version: "validated_in_staging_2026-12-03"
   fallback_provider: "not_configured"
-  fallback_model_name: "not_configured (ferramenta de comparacao no PR #44 / issue #22)"
+  fallback_model_name: "not_configured (aguardando fechamento da issue #22)"
   vision_fallback_enabled: false
   max_llm_calls_per_response: 2
+  request_timeout_ms: 15000
+  min_request_timeout_ms: 10000
   inference_parameters:
     temperature: 0.0
     max_output_tokens: "not_configured"
@@ -46,9 +50,9 @@ llm:
 prompts:
   registry_path: "mlops/prompts/"
   coordinator_routing: "deterministic_rules_only (no_llm_prompt)"
-  nutritional_agent_prompt_version: "inline_in_nutritional_agent_py (pendente de extracao para mlops/prompts/)"
+  nutritional_agent_prompt_version: "mlops/prompts/nutritional_agent_v1.0.yaml (status=EM_BENCHMARK; v1.1 proposta no PR #94)"
   comparison_agent_prompt_version: "deterministic_rules_only (no_llm_prompt)"
-  verifier_agent_prompt_version: "inline_in_verifier_agent_py (Config. C — pendente de extracao para mlops/prompts/)"
+  verifier_agent_prompt_version: "mlops/prompts/verifier_agent_llm_v1.0.yaml (Config. C, status=EM_BENCHMARK — PR #61)"
 
 knowledge_base_rag:
   vector_store: "chromadb"
@@ -79,9 +83,9 @@ structured_database:
     - "metricas_requisicao"
 
 ocr_pipeline:
-  preprocessing: "opencv / pillow (em integracao no PR #40 e benchmark #18/#24)"
-  ocr_tool: "not_configured (pendente de benchmark Semana 4: tesseract vs paddleocr — issue #24)"
-  ocr_tool_version: "not_configured"
+  preprocessing: "opencv / pillow (em backend/ocr_extraction.py, PR #39/#76)"
+  ocr_tool: "tesseract (em uso no staging; decisao final vs paddleocr pendente da issue #24)"
+  ocr_tool_version: "tesseract-ocr (slim-bookworm)"
   client_compression_target:
     max_side_px: 1280
     format: "JPEG"
@@ -103,8 +107,9 @@ verifier:
   selected_production_config: "not_configured (aguardando benchmark #16)"
 
 monitoring:
-  backend_storage: "postgresql (tabela metricas_requisicao + logs de aplicacao)"
-  schema_contract_status: "CONFIRMADO por R6/R7 na issue #7 (migrations/004_metricas.sql + backend/database.py)"
+  backend_storage: "postgresql (tabela metricas_requisicao + 5 views vw_* via migrations/004_metricas.sql)"
+  schema_contract_status: "FECHADO por R6/R7 na issue #7 e validado no CI Postgres 16.4 (PR #74)"
+  export_workflow: ".github/workflows/export-metrics.yml (PR #68)"
   prometheus_enabled: false
   grafana_status: "optional_week_5_not_configured"
   quality_thresholds:
@@ -116,14 +121,14 @@ monitoring:
     max_avg_llm_calls_per_response: 2.0
 
 deployment:
-  adr_reference: "docs/adr/adr_009.md (PROPOSTO para validacao de R2/R3)"
+  adr_reference: "docs/adr/adr_009.md (PROPOSTO; validado em staging Azure conforme PR #80)"
   cloud_provider: "azure"
   subscription_type: "azure_for_students"
-  region: "brazilsouth"
-  vm_sku: "Standard_B2als_v2 (2 vCPU AMD EPYC, 4 GB RAM + 4 GB swap, StandardSSD_LRS 64 GB, auto-shutdown 02:00 UTC)"
+  region: "northcentralus (fallback de brazilsouth, VM berkanan reaproveitada do Desafio 1 — PR #80)"
+  vm_sku: "Standard_B2als_v2 (2 vCPU AMD EPYC 7763 sem avx512_vnni, 3,8 GiB RAM + 2 GiB swap, 29 GB disco com 12 GB livres)"
   topology: "hybrid_vm_docker_compose_caddy_plus_static_web_apps"
   backend_compose_file: "infra/azure/compose.prod.yaml"
   api_domain: "berkanan-challenge-2.duckdns.org"
-  tls_termination: "caddy (Let's Encrypt HTTPS automatico na porta 443)"
-  frontend_hosting: "Azure Static Web Apps (Free) — PENDENTE de entrega de frontend/ por R5"
-  cd_workflow: ".github/workflows/deploy-azure.yml (workflow_dispatch com rollback automatico)"
+  tls_termination: "caddy (Let's Encrypt HTTPS automatico na porta 443; NSG #57)"
+  frontend_hosting: "Azure Static Web Apps (Free) — workflow deploy-frontend.yml na main (PR #81); aguardando PR #95"
+  cd_workflow: ".github/workflows/deploy-azure.yml + .github/workflows/publish-ghcr.yml (PR #46/#71, tag por SHA de backend/ + rollback)"
