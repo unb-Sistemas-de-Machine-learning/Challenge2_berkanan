@@ -1,0 +1,7 @@
+foto_id,tipo,condicao,alergicos_visivel,valor_energetico_kcal,carboidratos_g,acucares_totais_g,acucares_adicionados_g,proteinas_g,gorduras_totais_g,gorduras_saturadas_g,gorduras_trans_g,fibra_alimentar_g,sodio_mg,porcao_g,alergicos_contem,alergicos_pode_conter
+P10_boa,liquido,boa,nao,52,7.6,7.6,0,5.5,0,0,0,0,65,160,leite,
+P10_torta,liquido,torta,nao,52,7.6,7.6,0,5.5,0,0,0,0,65,160,leite,
+P11_boa,solido,boa,nao,461,70,37,35,4.7,18,7.3,0.3,1.9,224,30,trigo; leite; soja,
+P11_reflexo,solido,reflexo,nao,461,70,37,35,4.7,18,7.3,0.3,1.9,224,30,trigo; leite; soja,
+P12_boa,liquido,boa,sim,62,4.6,4.6,0,3.5,3.3,2.1,0,0,67,200,leite,
+P12_torta,liquido,torta,sim,62,4.6,4.6,0,3.5,3.3,2.1,0,0,67,200,leite,

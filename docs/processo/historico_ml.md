@@ -222,7 +222,10 @@ O que os números mostraram:
 
 - **14/11, como medir:** ferramenta de acerto **campo a campo** (meta ≥ 85%), separando o acerto da linha "ALÉRGICOS" e destacando o **falso negativo** (alergênico que estava no rótulo e não foi lido), que é o risco mais grave. Valor inventado conta como erro.
 - **Protocolo de ~30 fotos:** 10 a 12 produtos em condições diferentes (boa, torta, reflexo, curva, pouca luz, borrada, cortada), com gabarito digitado e conferido por uma segunda pessoa.
-- **Benchmark Tesseract × PaddleOCR × Gemini:** `PENDENTE` (semana 4).
+- **05/12, benchmark com o Tesseract (#18, #24, PR #102):** 19 fotos de 9 produtos, cada uma comprimida como no app (1280 px, JPEG até 300 KB) e lida pela mesma função de OCR da API. Acerto dos campos: **6,6%** (10,2% com a foto original); alergênicos encontrados: **13%**; tempo mediano: 0,58 s por foto. Em **82% a 86%** dos valores errados, o número nem aparece no texto lido pelo OCR: o problema é a leitura da imagem (enquadramento, colunas, curva, pouca luz), não o interpretador. Evidência em `mlops/experiments/results/ocr_tesseract_20261205/`.
+- **Decisão (#24):** nenhum motor medido chega à meta. O Tesseract fica como pré-preenchimento opcional, e a confirmação obrigatória pelo usuário é o que garante o fluxo. PaddleOCR e Gemini Vision ficam como trabalho futuro, por falta de tempo.
+
+**Aprendizado:** a regra "o usuário confirma tudo o que foi lido", criada como precaução, acabou sendo a peça que sustenta o fluxo. Medir o OCR com fotos reais mostrou que a dificuldade está na imagem (enquadramento e condições), e não no código que interpreta o texto.
 
 ---
 
@@ -255,6 +258,6 @@ O que os números mostraram:
 | Recall com a `base_conhecimento_v3` | ≥ 80% no top 3 | **64,0%** (sem Cross-Encoder, padrão VM Azure, `p95 = 0,61 s`) / **68,0%** (com Cross-Encoder) na validação em 30/11 (vs. 28,0% da v2 — seção 5.6); medição final no teste e em conjunto novo cego `PENDENTE` (Gustavo / #54) |
 | LLM puro × RAG | RAG ≥ 15 pontos acima do LLM puro | `PENDENTE` (modelo Gemini a fixar) |
 | Verificador A × B × C | C fica se ganhar ≥ 5 pts de fidelidade com ≤ 3 s a mais | `PENDENTE` (#12, #13) |
-| Extração do rótulo | ≥ 85% dos campos; falsos negativos de alergênicos | `PENDENTE` (#8, #18) |
+| Extração do rótulo | ≥ 85% dos campos; falsos negativos de alergênicos | **6,6%** dos campos e 13% dos alergênicos (Tesseract, 19 fotos, 05/12): não atinge (seção 8) |
 | Tempo de resposta | Mediana ≤ 10 s no 4G | `PENDENTE` (semana 5) |
 | Avaliação com usuários | Nota média ≥ 4 de 5 | `PENDENTE` (#34) |
