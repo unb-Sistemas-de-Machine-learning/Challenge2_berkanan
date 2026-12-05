@@ -1,0 +1,15 @@
+{
+  "experimento": "ocr_tesseract_20261205",
+  "data_utc": "2026-12-05T12:35:06.117979+00:00",
+  "git_commit": "desconhecido",
+  "motor": "tesseract",
+  "tesseract_lang": "por+eng",
+  "compressao": {
+    "max_lado_px": 1280,
+    "max_bytes": 307200
+  },
+  "gabarito": "/gab",
+  "n_fotos_gabarito": 19,
+  "n_fotos_lidas": 19,
+  "fotos_sem_arquivo": []
+}
