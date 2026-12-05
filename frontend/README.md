@@ -1,28 +1,35 @@
-# Frontend — Aplicação Web Mobile First (Pendente)
+# Berkanan — Frontend Mobile First
 
-> **Status atual (14/11/2026):** `PENDENTE` — Aguardando entrega da implementação por **R5 (Carlos — Engenheiro de Software)**.
+Aplicação React + Vite para analisar dados nutricionais confirmados, comparar dois rótulos e enviar dúvidas à API. Não inclui login, histórico, chat, captura de imagem ou OCR no navegador.
 
-## 1. Escopo e Tecnologias Aprovadas
+## Rotas
 
-- **Stack aprovada:** React + Vite + Tailwind CSS.
-- **Formato de entrega:** Aplicação web responsiva (**Mobile First**) executada diretamente no navegador do celular.
-- **Proibições de escopo:** Não implementar aplicativo nativo Android/iOS, PWA ou OCR local no dispositivo sem aprovação prévia.
+- `/`: início, atalhos para os três fluxos e perfil opcional de saúde.
+- `/rotulo`: formulário de conferência dos dados informados pelo usuário. A análise só é enviada após selecionar sólido/líquido e confirmar os campos.
+- `/comparar`: formulários de dois produtos, com uma base comum de 100 g ou 100 ml.
+- `/duvida`: pergunta em texto livre.
 
-## 2. Fluxo Esperado no Dispositivo Móvel (ADR-002 e ADR-003)
+Rotas desconhecidas retornam ao início. Os resultados exibem a classificação recebida, a explicação da API, fontes, avisos e as mensagens de segurança fixas.
 
-1. Capturar a fotografia da tabela nutricional e da seção `"ALÉRGICOS"` do rótulo.
-2. Permitir recorte básico e realizar **compressão da imagem no navegador antes do envio**:
-   - Dimensão máxima de referência: **~1280 pixels** no maior lado;
-   - Formato: **JPEG**;
-   - Tamanho máximo aproximado: **até 300 KB** (preservando a legibilidade dos números e unidades).
-3. Enviar a imagem comprimida / consulta para a API FastAPI (`POST /api/analyze` e futuras rotas de extração).
-4. **Exibir os campos extraídos pelo OCR para revisão e confirmação obrigatória do usuário** antes da análise nutricional ou comparação.
-5. Apresentar a análise fundamentada com citações das fontes oficiais, alertas para diabetes/hipertensão (quando aplicável), aviso obrigatório sobre alergênicos (conferir a embalagem) e aviso fixo de que o sistema não substitui orientação médica ou nutricional.
+## Configuração e comandos
 
-## 3. Integração com Infraestrutura e CI/CD (R6)
+Configure `VITE_API_BASE_URL` sem barra final:
 
-O pipeline de CI/CD para o frontend já está configurado e **ativa automaticamente** assim que `frontend/package.json` for adicionado por R5:
+- Desenvolvimento: `http://127.0.0.1:8000` (fallback quando a variável não está definida).
+- Produção: `https://berkanan-challenge-2.duckdns.org`.
 
-- **CI (`.github/workflows/ci.yml` — job `frontend-and-fullstack`):** executa `scripts/check_frontend.sh` (`npm ci`/`install`, `lint`, `typecheck`, `test` e `npm run build` se definidos no `package.json`) e roda `scripts/smoke_fullstack.sh` integrando `frontend/dist` com o container do backend FastAPI.
-- **CD (`.github/workflows/deploy-frontend.yml`):** compila com `VITE_API_BASE_URL=https://berkanan-challenge-2.duckdns.org`, copia `infra/azure/staticwebapp.config.json` para `frontend/dist/` e publica no **Azure Static Web Apps (`Free`)** usando o secret `AZURE_STATIC_WEB_APPS_API_TOKEN` no Environment `azure-staging`.
-- **Variável esperada no build Vite:** `VITE_API_BASE_URL` (staging atual: `https://berkanan-challenge-2.duckdns.org`).
+```bash
+npm ci
+npm run dev
+npm run lint
+VITE_API_BASE_URL=http://127.0.0.1:8000 npm run build
+npm run preview
+```
+
+O cliente chama somente `POST {VITE_API_BASE_URL}/api/analyze` e aplica timeout de 60 segundos.
+
+## Privacidade e domínio
+
+O perfil de diabetes/hipertensão fica somente em estado React enquanto a aplicação está aberta e, quando informado, é enviado exclusivamente em `user_profile`. A aplicação não persiste perfil, rótulos ou perguntas em localStorage, sessionStorage, IndexedDB, cookies ou analytics.
+
+O frontend não calcula valores nutricionais nem afirma que um produto é livre de alergênicos. A foto do rótulo permanece fora do escopo desta entrega; os valores são informados e confirmados pelo usuário antes do envio.
