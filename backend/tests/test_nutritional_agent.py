@@ -5,6 +5,7 @@ from unittest.mock import patch
 from nutritional_agent import (
     AVISO_SAUDAVEL,
     _deterministic_classification,
+    _deterministic_nutrition_analysis,
     nutritional_agent_node,
 )
 from rotulagem import LIMITES_RESERVA, classificar_alto_em
@@ -867,6 +868,128 @@ class TestNutritionalAgentDeterministicTone(unittest.TestCase):
 
         query_knowledge_base.assert_called_once()
         self.assertTrue(result["matched_sources"])
+
+
+    def test_queijo_com_valores_altos_respeita_anexo_xvi(self):
+        dados = {
+            "tipo_alimento": "solido",
+            "categoria_produto": "queijo",
+            "acucares_adicionados_g": 20,
+            "gorduras_saturadas_g": 7,
+            "sodio_mg": 700,
+        }
+
+        classificacao = _deterministic_nutrition_analysis(
+            dados,
+            LIMITES_RESERVA,
+        )
+
+        self.assertEqual(classificacao["alto_em"], [])
+        self.assertTrue(classificacao["lupa_vedada"])
+        self.assertIn("aviso", classificacao)
+
+        with (
+            patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
+            patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+            patch("nutritional_agent._get_gemini_model", return_value=None),
+            patch(
+                "nutritional_agent.query_knowledge_base",
+                return_value=[
+                    {"text": "Fonte oficial.", "source": "in_75.pdf", "similarity": 0.9}
+                ],
+            ),
+        ):
+            resultado = nutritional_agent_node({
+                "extracted_ocr_data": dados,
+                "llm_calls": 0,
+            })
+
+        self.assertEqual(resultado["classification_tone"], "ATENCAO")
+        self.assertTrue(any(
+            "Anexo XVI" in aviso
+            for aviso in resultado["warnings"]
+        ))
+
+    def test_categoria_invalida_aplica_regra_geral_e_avisa(self):
+        dados = {
+            "tipo_alimento": "solido",
+            "categoria_produto": "biscoito",
+            "acucares_adicionados_g": 20,
+            "gorduras_saturadas_g": 7,
+            "sodio_mg": 700,
+        }
+
+        classificacao = _deterministic_nutrition_analysis(
+            dados,
+            LIMITES_RESERVA,
+        )
+
+        self.assertEqual(classificacao["categoria_produto"], "outro")
+        self.assertFalse(classificacao["lupa_vedada"])
+        self.assertTrue(classificacao["alto_em"])
+        self.assertIn("aviso_categoria", classificacao)
+
+        with (
+            patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
+            patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+            patch("nutritional_agent._get_gemini_model", return_value=None),
+            patch(
+                "nutritional_agent.query_knowledge_base",
+                return_value=[
+                    {"text": "Fonte oficial.", "source": "in_75.pdf", "similarity": 0.9}
+                ],
+            ),
+        ):
+            resultado = nutritional_agent_node({
+                "extracted_ocr_data": dados,
+                "llm_calls": 0,
+            })
+
+        self.assertEqual(resultado["classification_tone"], "EVITAR")
+        self.assertTrue(any(
+            "Categoria de produto não reconhecida" in aviso
+            for aviso in resultado["warnings"]
+        ))
+
+    def test_categoria_ausente_mantem_regra_geral_sem_aviso(self):
+        dados = {
+            "tipo_alimento": "solido",
+            "acucares_adicionados_g": 20,
+            "gorduras_saturadas_g": 7,
+            "sodio_mg": 700,
+        }
+
+        classificacao = _deterministic_nutrition_analysis(
+            dados,
+            LIMITES_RESERVA,
+        )
+
+        self.assertEqual(classificacao["categoria_produto"], "outro")
+        self.assertFalse(classificacao["lupa_vedada"])
+        self.assertTrue(classificacao["alto_em"])
+        self.assertNotIn("aviso_categoria", classificacao)
+
+        with (
+            patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
+            patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+            patch("nutritional_agent._get_gemini_model", return_value=None),
+            patch(
+                "nutritional_agent.query_knowledge_base",
+                return_value=[
+                    {"text": "Fonte oficial.", "source": "in_75.pdf", "similarity": 0.9}
+                ],
+            ),
+        ):
+            resultado = nutritional_agent_node({
+                "extracted_ocr_data": dados,
+                "llm_calls": 0,
+            })
+
+        self.assertEqual(resultado["classification_tone"], "EVITAR")
+        self.assertFalse(any(
+            "Categoria de produto não reconhecida" in aviso
+            for aviso in resultado["warnings"]
+        ))
 
 
 if __name__ == "__main__":
