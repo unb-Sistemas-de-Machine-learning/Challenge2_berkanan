@@ -144,6 +144,8 @@ fi
 
 echo "=== 6. Subindo backend, frontend e proxy TLS (Caddy) ==="
 "${COMPOSE[@]}" up -d --wait --remove-orphans backend frontend caddy
+# Recria Caddy para atualizar inode do bind mount ./Caddyfile após git checkout
+"${COMPOSE[@]}" up -d --wait --no-deps --force-recreate caddy
 
 echo "=== 7. Validando saúde interna do backend (/health) e do frontend (/) ==="
 "${COMPOSE[@]}" exec -T backend python3 -c '
