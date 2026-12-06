@@ -34,6 +34,8 @@ Resultados ainda não medidos ficam marcados como `PENDENTE`. Nunca registre res
 | 21/11 | Avaliação com usuários desenhada | Medir se a resposta **orienta**, não só se está correta |
 | 22/11 | Recall da v2: 100% com regras feitas para o teste, **53%** sem elas | Contaminação pelo conjunto de teste, detectada e corrigida |
 | 22/11 | Conjunto de validação (25 perguntas novas): recall de **28%** | A busca generaliza mal para perguntas com outras palavras |
+| 05/12 | Modelo de embeddings sem quantização na VM (#86, #99) e recall final: **43,8%** no conjunto cego | O modelo quantizado errava na CPU da VM; o número limpo é o do conjunto cego |
+| 05/12 | Benchmarks oficiais: verificador A × B × C e LLM puro × RAG, corrigidos às cegas | C rejeitado pela latência; LLM puro acerta mais (75% × 55%), o RAG recusa e cita melhor |
 
 ---
 
@@ -245,6 +247,8 @@ O que os números mostraram:
 7. **Avaliar com a saída bruta.** O resumo de outra IA mostrou um trecho que não existia na página citada.
 8. **Não ajustar o sistema com o conjunto de teste.** Regras escritas para as perguntas da prova levaram o recall a 100%; sem elas, o valor real era 53%. Ajustes precisam de um conjunto de validação separado.
 9. **Com poucos dados, todo número é uma estimativa.** Foi a crítica ao Desafio 1 (F1 de 0,978 em 34 exemplos) e vale aqui: com 30 a 50 perguntas, uma diferença de poucos pontos pode ser só variação.
+10. **O RAG compra segurança, não acerto automático.** Com recall de 44%, o LLM puro acertou mais que o RAG; o RAG recusou o que estava fora do escopo, citou a fonte e não calculou nada. O acerto só sobe quando a busca encontra o trecho certo.
+11. **Corrigir às cegas e conferir a planilha.** As respostas foram corrigidas sem saber a configuração; ao juntar as notas, uma das planilhas estava deslocada uma linha, o que só apareceu comparando a observação com a pergunta.
 
 ---
 
@@ -252,9 +256,9 @@ O que os números mostraram:
 
 | Experimento | Métrica e meta | Situação |
 |---|---|---|
-| Recall com a `base_conhecimento_v3` | ≥ 80% no top 3 | **64,0%** (sem Cross-Encoder, padrão VM Azure, `p95 = 0,61 s`) / **68,0%** (com Cross-Encoder) na validação em 30/11 (vs. 28,0% da v2 — seção 5.6); medição final no teste e em conjunto novo cego `PENDENTE` (Gustavo / #54) |
-| LLM puro × RAG | RAG ≥ 15 pontos acima do LLM puro | `PENDENTE` (modelo Gemini a fixar) |
-| Verificador A × B × C | C fica se ganhar ≥ 5 pts de fidelidade com ≤ 3 s a mais | `PENDENTE` (#12, #13) |
+| Recall com a `base_conhecimento_v3` | ≥ 80% no top 3 | Depois da correção do modelo (#99), sem reranker: **validação 60,0%, teste 56,7%, cego 43,8%**. Abaixo da meta (relatório, §6.3) |
+| LLM puro × RAG | RAG ≥ 15 pontos acima do LLM puro | **Não atingida:** RAG 55,0% × LLM puro 75,0% em 40 perguntas; RAG com 100% de recusa correta contra 60% (relatório, §6.5) |
+| Verificador A × B × C | C fica se ganhar ≥ 5 pts de fidelidade com ≤ 3 s a mais | **C rejeitado:** +5,7 s sobre B. Fidelidade A 83,1%, B 78,1% (relatório, §6.4) |
 | Extração do rótulo | ≥ 85% dos campos; falsos negativos de alergênicos | `PENDENTE` (#8, #18) |
-| Tempo de resposta | Mediana ≤ 10 s no 4G | `PENDENTE` (semana 5) |
+| Tempo de resposta | Mediana ≤ 10 s no 4G | **7,3 s** (A) e 7,4 s (B), medido por banda larga; 0,88 chamada ao LLM por resposta |
 | Avaliação com usuários | Nota média ≥ 4 de 5 | `PENDENTE` (#34) |
