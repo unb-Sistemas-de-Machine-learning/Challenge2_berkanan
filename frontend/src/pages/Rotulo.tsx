@@ -1,17 +1,19 @@
 import { useState, type FormEvent } from "react"
-import { ArrowLeft, ChevronDown } from "lucide-react"
+import { ArrowLeft, Camera, ChevronDown } from "lucide-react"
 import { Link, useOutletContext } from "react-router-dom"
 import { AnalysisResult } from "@/components/analysis/AnalysisResult"
 import {
   CamposNutricionais,
   EMPTY_NUTRITION_INPUT,
+  NUTRIENT_FIELDS,
   serializeNutritionInput,
 } from "@/components/analysis/CamposNutricionais"
 import { ErrorState } from "@/components/ui/ErrorState"
 import { LoadingState } from "@/components/ui/LoadingState"
 import type { AppShellOutletContext } from "@/components/layout/AppShell"
 import { api, ApiError } from "@/lib/api-client"
-import type { AnalysisResponse, CategoriaProduto, ConfirmedData, TipoAlimento } from "@/types/analysis"
+import { compressImage } from "@/lib/image"
+import type { AnalysisResponse, CategoriaProduto, ConfirmedData, NutrientKey, TipoAlimento } from "@/types/analysis"
 
 const CATEGORY_OPTIONS: { value: CategoriaProduto; label: string }[] = [
   { value: "outro", label: "Outro" },
@@ -37,15 +39,81 @@ export default function Rotulo() {
   const [analysis, setAnalysis] = useState<AnalysisResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
+  const [ocrWarnings, setOcrWarnings] = useState<string[]>([])
+  const [ocrLoading, setOcrLoading] = useState(false)
+  const [ocrEmpty, setOcrEmpty] = useState(false)
+  const [ocrReadFields, setOcrReadFields] = useState<NutrientKey[]>([])
 
   const updateValue = (key: keyof typeof values, value: string) => {
-    setValues((current) => ({ ...current, [key]: value }))
+    setValues((current) => ({ ...current, [key]: value.replace(",", ".") }))
+    setOcrReadFields((current) => current.filter((field) => field !== key))
+  }
+
+  async function handlePhoto(file: File) {
+    setOcrLoading(true)
+    setError("")
+    setOcrWarnings([])
+    setOcrEmpty(false)
+
+    try {
+      const image_base64 = await compressImage(file)
+      const response = await api.analyze({
+        request_type: "ocr_analysis",
+        image_base64,
+        ...(userProfile.has_diabetes || userProfile.has_hypertension ? { user_profile: userProfile } : {}),
+      })
+      const extractedData = response.extracted_data
+      const extractedValues = extractedData?.values_per_100g
+      const readValues = NUTRIENT_FIELDS.reduce<Partial<Record<NutrientKey, number>>>((result, { key }) => {
+        const value = extractedValues?.[key]
+        if (typeof value === "number" && Number.isFinite(value)) result[key] = value
+        return result
+      }, {})
+      const readFields = NUTRIENT_FIELDS
+        .filter(({ key }) => readValues[key] !== undefined)
+        .map(({ key }) => key)
+
+      setValues((current) => {
+        const nextValues = { ...current }
+        for (const key of readFields) {
+          const value = readValues[key]
+          if (typeof value === "number") nextValues[key] = String(value)
+        }
+        return nextValues
+      })
+      if (readFields.length > 0) {
+        setOcrReadFields((current) => [...new Set([...current, ...readFields])])
+      }
+      setOcrEmpty(readFields.length === 0)
+
+      const extractedProductName = extractedData?.product_name
+      if (extractedProductName) {
+        setProductName((current) => current.trim() ? current : extractedProductName)
+      }
+      const extractedAllergens = extractedData?.alergicos_contem
+      if (extractedAllergens) {
+        setAllergens((current) => current.trim() ? current : extractedAllergens)
+      }
+      const extractedPossibleAllergens = extractedData?.alergicos_pode_conter
+      if (extractedPossibleAllergens) {
+        setPossibleAllergens((current) => current.trim() ? current : extractedPossibleAllergens)
+      }
+
+      const warnings = (response as AnalysisResponse & { warnings?: string[] }).warnings
+      setOcrWarnings(warnings ?? [])
+    } catch (requestError) {
+      setError(requestError instanceof ApiError ? requestError.message : "Não foi possível ler a imagem.")
+    } finally {
+      setOcrLoading(false)
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!tipoAlimento) return
 
+    setOcrReadFields([])
+    setOcrEmpty(false)
     const nutritionValues = serializeNutritionInput(values)
     const confirmedData: ConfirmedData = {
       tipo_alimento: tipoAlimento,
@@ -127,11 +195,43 @@ export default function Rotulo() {
           />
         </label>
 
+        <label className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold focus-within:ring-2 focus-within:ring-[var(--focus-ring)]">
+          <Camera size={18} aria-hidden="true" /> Tirar foto ou escolher imagem
+          <input
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="sr-only"
+            disabled={ocrLoading || loading}
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ""
+              if (file) void handlePhoto(file)
+            }}
+          />
+        </label>
+        {ocrWarnings.length > 0 ? (
+          <div role="status" className="grid gap-2 rounded-xl border border-border bg-surface-muted p-4 text-sm">
+            <p>Leitura da foto: confira os valores antes de confirmar.</p>
+            <ul className="list-inside list-disc">
+              {ocrWarnings.map((warning, index) => <li key={`${index}-${warning}`}>{warning}</li>)}
+            </ul>
+          </div>
+        ) : null}
+        {ocrLoading ? <LoadingState message="Lendo a foto do rótulo..." /> : null}
+        {ocrEmpty && !ocrLoading ? (
+          <div role="status" className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning)]">
+            Não foi possível ler os valores desta foto. Tente outra foto, com a tabela reta e bem iluminada, ou digite os valores abaixo.
+          </div>
+        ) : null}
+
         <CamposNutricionais
           idPrefix="rotulo"
           unitBasis={tipoAlimento === "liquido" ? "100 ml" : "100 g"}
           values={values}
           onChange={updateValue}
+          acceptDecimalComma
+          photoReadFields={ocrReadFields}
         />
 
         <label className="grid w-full min-w-0 max-w-full gap-2 text-sm font-medium">
@@ -155,6 +255,11 @@ export default function Rotulo() {
 
         {error ? <ErrorState message={error} /> : null}
         {loading ? <LoadingState message="Enviando os dados confirmados..." /> : null}
+        {ocrReadFields.length > 0 ? (
+          <div role="status" className="rounded-xl border border-[var(--warning-border)] bg-[var(--warning-bg)] p-4 text-sm text-[var(--warning)]">
+            Valores lidos automaticamente da foto: confira cada um com o rótulo antes de confirmar
+          </div>
+        ) : null}
         <button
           type="submit"
           disabled={!tipoAlimento || loading}

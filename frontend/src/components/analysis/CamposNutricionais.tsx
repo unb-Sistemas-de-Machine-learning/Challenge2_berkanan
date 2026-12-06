@@ -45,6 +45,8 @@ type CamposNutricionaisProps = {
   unitBasis: "100 g" | "100 ml"
   values: NutritionInput
   onChange: (key: NutrientKey, value: string) => void
+  acceptDecimalComma?: boolean
+  photoReadFields?: NutrientKey[]
 }
 
 export function CamposNutricionais({
@@ -53,6 +55,8 @@ export function CamposNutricionais({
   unitBasis,
   values,
   onChange,
+  acceptDecimalComma = false,
+  photoReadFields = [],
 }: CamposNutricionaisProps) {
   return (
     <fieldset className="grid w-full min-w-0 max-w-full grid-cols-1 gap-4">
@@ -61,20 +65,32 @@ export function CamposNutricionais({
       <div className="grid w-full min-w-0 max-w-full grid-cols-1 gap-3 min-[480px]:grid-cols-2">
         {NUTRIENT_FIELDS.map(({ key, label }) => {
           const id = `${idPrefix}-${key}`
+          const wasReadFromPhoto = photoReadFields.includes(key)
           return (
             <label key={key} htmlFor={id} className="grid w-full min-w-0 max-w-full gap-1.5 break-words text-sm font-medium">
-              {label}
+              <span className="flex items-center justify-between gap-2">
+                {label}
+                {wasReadFromPhoto ? (
+                  <span className="rounded-full border border-[var(--warning-border)] bg-[var(--warning-bg)] px-2 py-0.5 text-xs font-medium text-[var(--warning)]">
+                    Lido da foto
+                  </span>
+                ) : null}
+              </span>
               <input
                 id={id}
                 name={key}
-                type="number"
+                type={acceptDecimalComma ? "text" : "number"}
                 inputMode="decimal"
                 autoComplete="off"
-                min="0"
-                step="any"
+                min={acceptDecimalComma ? undefined : "0"}
+                step={acceptDecimalComma ? undefined : "any"}
                 value={values[key]}
                 onChange={(event) => onChange(key, event.target.value)}
-                className="min-h-12 w-full min-w-0 max-w-full rounded-xl border border-border bg-surface px-3 text-base text-foreground"
+                className={`min-h-12 w-full min-w-0 max-w-full rounded-xl border px-3 text-base ${
+                  wasReadFromPhoto
+                    ? "border-[var(--warning-border)] bg-[var(--warning-bg)] text-foreground"
+                    : "border-border bg-surface text-foreground"
+                }`}
               />
             </label>
           )
