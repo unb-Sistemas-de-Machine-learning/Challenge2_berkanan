@@ -63,119 +63,104 @@ Cada termo da pergunta virou uma métrica de avaliação (seção 6): **"confiá
 
 ### 2.1. Visão geral da arquitetura
 
-A arquitetura do Berkanan Challenge 2 evoluiu para um modelo híbrido, no qual o processamento determinístico é responsável pela extração, validação e classificação dos dados, enquanto os modelos de linguagem são utilizados para produzir explicações fundamentadas em fontes oficiais.
+A arquitetura do projeto foi desenvolvida para priorizar a confiabilidade dos dados nutricionais e a rastreabilidade das respostas. O fluxo começa com o envio da imagem do rótulo, passa pela extração e confirmação dos dados pelo usuário e, em seguida, é direcionado pelo coordenador baseado em regras para o agente correspondente.
 
-O fluxo principal da aplicação é:
+O backend é centralizado em Python e FastAPI, com orquestração por LangGraph. O processamento combina regras determinísticas, PostgreSQL para dados estruturados e ChromaDB para recuperação de documentos utilizados pelo RAG. O LLM é utilizado na elaboração de explicações fundamentadas, e não para calcular ou inventar valores nutricionais.
 
-**Foto → OCR → confirmação dos dados → coordenador por regras → agentes especializados → verificador → resposta.**
-
-O processamento ocorre da seguinte maneira:
-
-1. **Captura da imagem:** o usuário fotografa o rótulo nutricional pelo navegador, em uma interface Mobile First. O cliente realiza a compressão da imagem antes do envio.
-2. **OCR e extração:** o backend utiliza pré-processamento com OpenCV e OCR tradicional para extrair os campos nutricionais e a declaração de alergênicos.
-3. **Confirmação:** o usuário revisa e confirma os valores extraídos, incluindo a categoria do produto, antes da análise.
-4. **Coordenador por regras:** implementado com LangGraph, identifica o tipo de solicitação e encaminha o fluxo sem utilizar LLM para decidir o roteamento.
-5. **Agentes especializados:** o agente nutricional executa as regras de classificação e análise; o agente de comparação compara produtos com dados compatíveis; o agente verificador avalia a consistência da resposta, conforme a configuração.
-6. **Recuperação de conhecimento:** o RAG consulta o ChromaDB para recuperar trechos de documentos oficiais. O PostgreSQL fornece os dados estruturados, os limites normativos e as informações utilizadas nos cálculos.
-7. **Geração e verificação:** o LLM produz explicações com base nos dados confirmados e nas evidências recuperadas. O verificador aplica as verificações configuradas.
-8. **Resposta:** a API retorna a classificação, a explicação, os avisos e as referências utilizadas.
-
-#### Diagrama do fluxo
+**Fluxo geral:**
 
 ```mermaid
 flowchart TD
-    A["Usuário fotografa o rótulo"] --> B["Compressão da imagem"]
-    B --> C["FastAPI"]
-    C --> D["OpenCV + OCR tradicional"]
-    D --> E["Extração e validação dos campos"]
-    E --> F["Confirmação pelo usuário"]
-    F --> G["Coordenador por regras - LangGraph"]
+    A[Usuário envia foto do rótulo] --> B[Pré-processamento da imagem com Pillow]
+    B --> C[OCR com Tesseract]
+    C --> D[Extração e validação dos campos]
+    D --> E[Confirmação obrigatória pelo usuário]
+    E --> F[Backend FastAPI]
+    F --> G[Coordenador por regras - LangGraph]
 
-    G -->|ocr_analysis / qa| H["Agente nutricional"]
-    G -->|comparison| I["Agente de comparação"]
+    G --> H[Agente nutricional]
+    G --> K[Agente de comparação]
 
-    H --> J["Regras determinísticas"]
-    I --> K["Comparação de dados compatíveis"]
+    H --> I[Regras determinísticas e PostgreSQL]
+    H --> J[Recuperação de documentos - RAG]
+    J --> M[ChromaDB]
+    I --> L[Contexto nutricional estruturado]
+    M --> N[Contexto documental]
+    L --> O[LLM para explicação fundamentada]
+    N --> O
+    O --> P[Verificador]
+    P --> Q[Resposta ao usuário]
 
-    J --> L[("PostgreSQL")]
-    K --> L
-
-    H --> M[("ChromaDB - RAG")]
-    I --> M
-
-    L --> N["Contexto e dados confirmados"]
-    M --> N
-    N --> O["LLM - geração da explicação"]
-    O --> P["Agente verificador"]
-    P --> Q["Resposta estruturada pela API"]
+    K --> R[Comparação direta dos valores recebidos]
+    R --> Q
 ```
 
-O PostgreSQL e o ChromaDB possuem responsabilidades distintas: o primeiro é a fonte dos valores estruturados e dos limites utilizados nos cálculos; o segundo fornece evidências documentais para fundamentar as explicações. Essa separação evita que o LLM seja utilizado como fonte de dados numéricos ou como substituto das regras normativas.
+O diagrama representa os fluxos principais. O agente de comparação recebe os valores em `comparison_data` e realiza a comparação diretamente, sem consultar PostgreSQL ou ChromaDB e sem passar pelo LLM. Já o agente nutricional pode consultar os dados estruturados e recuperar documentos por RAG para fundamentar suas explicações.
+
+No processamento de imagens, o pré-processamento é feito com Pillow, incluindo conversão para tons de cinza e autocontraste. Em seguida, o Tesseract realiza o OCR. A confirmação dos campos pelo usuário é obrigatória, independentemente do resultado da extração automática.
 
 ### 2.2. Evolução arquitetural: a virada de 11/11
 
-Um dos principais marcos do desenvolvimento ocorreu em **11/11**, quando houve uma mudança na concepção do papel do LLM dentro do sistema.
+Um dos principais pontos de mudança do projeto ocorreu em 11 de novembro, quando a abordagem deixou de colocar o LLM no centro do processamento.
 
-Na abordagem inicial, o modelo de linguagem ocupava uma posição central no processamento, sendo considerado para interpretar informações e conduzir a análise. Durante a evolução do projeto, essa abordagem foi revista em favor de uma arquitetura mais previsível, verificável e econômica.
+A arquitetura passou a priorizar:
 
-A partir dessa mudança, estabeleceu-se a seguinte premissa:
+- **OCR e confirmação humana:** a imagem é processada para sugerir os campos nutricionais, mas os dados precisam ser confirmados pelo usuário.
+- **Regras determinísticas:** cálculos, limites nutricionais e classificações são realizados por código, evitando depender de respostas probabilísticas do modelo.
+- **Dados estruturados:** PostgreSQL é a fonte dos valores nutricionais e limites utilizados nos cálculos.
+- **RAG:** ChromaDB recupera trechos de documentos oficiais para dar sustentação às explicações.
+- **LLM:** utilizado para transformar os dados e as evidências recuperadas em explicações compreensíveis, sem substituir as regras ou criar valores.
+- **Verificação:** as respostas podem passar por verificadores baseados em regras ou em LLM, cuja escolha final depende do benchmark.
 
-**O LLM deixa de ser o centro da arquitetura. OCR e regras determinísticas passam a executar primeiro o processamento; o LLM fica responsável por explicar os resultados, utilizando evidências recuperadas de fontes oficiais.**
+Essa mudança tornou a arquitetura mais previsível e auditável, separando o que precisa ser calculado deterministicamente daquilo que pode ser explicado por linguagem natural.
 
-Essa mudança trouxe quatro consequências:
+### 2.3. Tratamento do Anexo XVI da IN 75/2020
 
-- **Extração antes da interpretação:** os dados nutricionais devem ser obtidos do rótulo por OCR e confirmados pelo usuário.
-- **Classificação por código:** os limites nutricionais e as regras regulatórias são aplicados deterministicamente, sem delegar os cálculos ao modelo.
-- **Explicação fundamentada:** o LLM utiliza os dados confirmados e o contexto recuperado pelo RAG, sem inventar valores ou referências.
-- **Redução de custo e latência:** o coordenador não utiliza chamadas ao LLM, e o número de chamadas por resposta é limitado a duas.
+A implementação do Anexo XVI foi uma evolução importante das regras de rotulagem, relacionada à issue #21 e à PR #45.
 
-A arquitetura passou, portanto, a separar claramente a responsabilidade de calcular, recuperar evidências, explicar e verificar.
+Foi adotada a **opção A**, na qual a categoria do produto é selecionada pelo usuário durante a confirmação dos dados, em vez de ser inferida automaticamente pelo OCR.
 
-### 2.3. Decisões específicas do Anexo XVI — Issue #21
+A decisão considera que determinadas categorias possuem regras específicas para a aplicação da lupa nutricional:
 
-Outra decisão importante foi o tratamento das exceções previstas no Anexo XVI da IN 75/2020, discutido na [issue #21](https://github.com/unb-Sistemas-de-Machine-learning/Challenge2_berkanan/issues/21).
+- Para categorias em que a lupa é vedada, o sistema não deve indicar um selo ALTO EM, mesmo quando os valores ultrapassam os limites do Anexo XV.
+- Para categorias condicionais, a classificação considera as condições previstas no Anexo XVI.
+- Os valores nutricionais continuam sendo apresentados e comparados com os limites do Anexo XV, mas a comparação não deve gerar uma indicação incorreta de selo.
+- Quando a categoria é inválida, o sistema utiliza a categoria geral (`outro`) e apresenta um aviso. Quando não é informada, mantém a regra geral sem emitir esse aviso.
 
-Foi aprovada a **opção A**, que estabelece que o sistema deve continuar comparando os valores nutricionais com os limites do Anexo XV, mas não deve declarar indevidamente que o produto possui o selo ALTO EM quando estiver abrangido pelas exceções do Anexo XVI.
+A alternativa de ignorar as exceções do Anexo XVI foi descartada porque poderia produzir classificações incorretas para categorias como queijos, leite, azeite e sal.
 
-A implementação segue os seguintes critérios:
+As issues #50 e #51 e a PR #84 deram continuidade a esse trabalho, incluindo tratamento de categorias inválidas e testes para os diferentes cenários.
 
-- A categoria do produto é informada pelo usuário na tela de confirmação, em vez de ser inferida automaticamente pelo nome extraído pelo OCR.
-- Para os itens 7 a 18 do Anexo XVI, o sistema não declara ALTO EM.
-- Para os itens 1 a 6, a regra padrão também é não declarar ALTO EM, apresentando um aviso sobre a possibilidade de ingredientes adicionados alterarem o nutriente.
-- O sistema não tenta decidir automaticamente se um ingrediente altera significativamente o nutriente, pois isso exigiria uma análise adicional da composição e dos ingredientes.
-- Os valores nutricionais continuam sendo apresentados e comparados aos limites, pois são relevantes para a compreensão da composição do produto.
+### 2.4. ADRs: decisões, alternativas e evolução
 
-A opção B, que consistia em ignorar as exceções e apresentar apenas um aviso genérico, foi descartada por permitir classificações incompatíveis com a norma.
+A tabela apresenta as principais decisões arquiteturais, as alternativas evitadas e o que evoluiu durante o desenvolvimento.
 
-A decisão foi implementada no [PR #45](https://github.com/unb-Sistemas-de-Machine-learning/Challenge2_berkanan/pull/45). Posteriormente, os ajustes das issues #50 e #51 foram incorporados ao trabalho do [PR #84](https://github.com/unb-Sistemas-de-Machine-learning/Challenge2_berkanan/pull/84), incluindo o tratamento de categorias inválidas, o uso da regra geral do Anexo XV como fallback e a propagação dos avisos normativos ao agente nutricional.
-
-### 2.4. ADRs — decisões, alternativas e evolução
-
-Os Architecture Decision Records (ADRs) documentam as decisões técnicas que orientaram a arquitetura, registrando as alternativas consideradas, os critérios de escolha e as alterações realizadas durante o desenvolvimento.
-
-| ADR | Decisão adotada | Alternativa descartada ou evitada | Evolução durante o projeto |
+| ADR | Decisão arquitetural | Alternativa descartada ou evitada | Evolução durante o projeto |
 |---|---|---|---|
-| **ADR-001 — Armazenamento híbrido e fontes de conhecimento** | PostgreSQL para dados estruturados, limites, produtos e métricas; ChromaDB para documentos oficiais e recuperação por RAG. | Utilizar uma única tecnologia para armazenar tanto dados estruturados quanto documentos vetoriais. | Foram incorporadas RDC 727/2022 e Lei 10.674/2003. As diretrizes da OMS passaram a ser organizadas em registros separados para açúcares e sódio. |
-| **ADR-002 — Extração de rótulos nutricionais** | Pipeline com compressão no cliente, OpenCV, OCR tradicional, regras determinísticas, validação e confirmação pelo usuário. | Utilizar o LLM multimodal como mecanismo principal de extração ou confiar diretamente nos valores identificados pelo OCR sem confirmação. | A arquitetura passou a priorizar OCR tradicional, mantendo o LLM multimodal como fallback. A escolha definitiva entre Tesseract e PaddleOCR continua dependente do benchmark. |
-| **ADR-003 — Backend centralizado** | Python com FastAPI centraliza validação, processamento, agentes, consultas às bases e respostas estruturadas. | Transferir o processamento pesado e as regras de negócio para o cliente móvel. | O frontend ficou responsável principalmente pela captura, compressão das imagens e apresentação dos resultados, enquanto o processamento permaneceu no servidor. |
-| **ADR-004 — Orquestração dos agentes e contrato da API** | LangGraph com coordenador determinístico por regras, encaminhando cada solicitação ao agente correspondente. | Utilizar um LLM para decidir qual agente deve ser executado. | O coordenador foi implementado. O contrato passou a incluir `verifier_mode` (`rules` ou `llm`) e os modos de execução `rag` e `llm_puro`. Foi mantido o limite de duas chamadas ao LLM por resposta. |
-| **ADR-005 — Estratégia de verificação das respostas** | Avaliar três configurações: A (sem verificador), B (regras) e C (verificador com LLM). | Adotar automaticamente um verificador com LLM sem demonstrar ganho de qualidade que justifique a latência e o custo adicionais. | O verificador por regras foi implementado, mas a escolha definitiva entre B e C permanece condicionada ao benchmark: C exige ganho de pelo menos 5 pontos percentuais de fidelidade e acréscimo máximo de 3 segundos. |
-| **ADR-006 — Versionamento e ciclo de vida MLOps** | Versionar modelos, prompts, configurações de inferência, bases vetoriais e parâmetros de recuperação por Git e manifestos estruturados. | Introduzir infraestrutura adicional de rastreamento não aprovada ou manter experimentos e configurações sem versionamento. | Foram registradas versões da base de conhecimento e resultados de experimentos. O recall observado de 13% na configuração avaliada motivou novas avaliações. Embeddings e tamanho dos chunks continuam pendentes de definição. |
-| **ADR-007 — Integração e entrega contínuas** | GitHub Actions, testes automatizados, validação de containers e proteção da branch `main`. | Realizar integrações sem verificações automatizadas ou permitir merges que contornem as aprovações. | Foram formalizados CI obrigatório, pelo menos uma aprovação e merge commit como estratégia de integração. |
-| **ADR-008 — Monitoramento e observabilidade** | Logs e métricas armazenadas no PostgreSQL, com um registro por requisição na tabela `metricas_requisicao`. | Implantar Prometheus e uma infraestrutura adicional de monitoramento como requisito obrigatório. | Foram consolidadas métricas de latência, falhas de OCR, chamadas ao LLM e dados para benchmarks. Grafana ficou como possibilidade futura, sem integrar a solução obrigatória. Também foram reforçadas as regras de segurança para informações de alergênicos. |
-| **ADR-009 — Implantação na Azure para validação Mobile First** | Proposta de infraestrutura híbrida enxuta com VM Linux, Docker Compose, Caddy, FastAPI, PostgreSQL, ChromaDB e frontend no Azure Static Web Apps. | Introduzir Kubernetes/AKS ou serviços PaaS que comprometam a persistência local do ChromaDB, além de infraestrutura mais cara e complexa. | A proposta evoluiu para incluir HTTPS, domínio próprio, deploy controlado, rollback, restrição de acesso SSH, proteção de segredos e controle de custos. Permanece proposta, pendente de validação formal. |
+| **ADR-001 — Armazenamento híbrido e fontes de conhecimento** | Utilizar PostgreSQL para dados estruturados e ChromaDB para documentos recuperados por RAG. | Concentrar dados estruturados e documentos vetoriais em uma única solução. | A base de conhecimento evoluiu até `base_conhecimento_v3`, com fontes oficiais e versionamento da ingestão. |
+| **ADR-002 — Extração de rótulos nutricionais** | Utilizar pré-processamento com Pillow e Tesseract para pré-preencher os campos extraídos da imagem, mantendo a confirmação obrigatória pelo usuário. | Tornar o OCR responsável pela confirmação dos dados ou depender exclusivamente de extração automática. | O benchmark de 05/12, com 19 fotos, registrou **6,6% de acerto dos campos pelo Tesseract**. O PaddleOCR não foi implementado. A decisão é manter o Tesseract como pré-preenchimento opcional, com confirmação humana obrigatória. O uso de Gemini Vision ficou como trabalho futuro. |
+| **ADR-003 — Backend centralizado** | Centralizar o processamento em Python com FastAPI, deixando o cliente responsável principalmente pela captura e apresentação das informações. | Transferir o processamento pesado e as regras de negócio para o aplicativo cliente. | O backend concentrou a validação, a orquestração, a execução dos agentes e o acesso às bases de dados. |
+| **ADR-004 — Orquestração dos agentes e contrato da API** | Utilizar LangGraph com coordenador baseado em regras para direcionar as requisições aos agentes. | Utilizar o LLM para decidir o fluxo de execução. | Foram definidos os fluxos `ocr_analysis`, `comparison` e `qa`, além dos modos de verificação `rules` e `llm` e do limite de chamadas ao modelo por resposta. |
+| **ADR-005 — Estratégia de verificação das respostas** | Implementar verificadores por regras (B) e por LLM (C), mantendo a avaliação comparativa como critério de escolha. | Adotar um verificador sem avaliação de qualidade ou escolher o LLM apenas por sua capacidade de geração textual. | As duas abordagens estão implementadas. A decisão final entre B e C depende do benchmark da issue #16, que compara fidelidade, correção, detecção de insuficiência, consistência e latência. |
+| **ADR-006 — Versionamento e ciclo de vida MLOps** | Versionar modelos, prompts, configurações de inferência, base de conhecimento, embeddings e parâmetros de recuperação. | Manter experimentos e configurações sem rastreabilidade ou introduzir infraestrutura adicional desnecessária. | A base `base_conhecimento_v3` utiliza `intfloat/multilingual-e5-base`, com trechos de 800 caracteres e sobreposição de 150. O modelo de embeddings é utilizado sem quantização (#99). Os prompts também são versionados, com evolução de `v1.0` para `v1.1` (#94), e há um mecanismo de proteção de imutabilidade (#69). |
+| **ADR-007 — Integração e entrega contínuas** | Utilizar GitHub Actions para automatizar verificações, testes e etapas de integração e entrega. | Depender exclusivamente de validações manuais antes da integração. | O fluxo de CI passou a apoiar a validação das alterações e a proteção da branch principal. |
+| **ADR-008 — Monitoramento e observabilidade** | Registrar métricas de requisição, latência, chamadas ao LLM, falhas de OCR e informações de execução no PostgreSQL. | Adotar uma infraestrutura de monitoramento mais complexa sem necessidade para o escopo do projeto. | A observabilidade passou a permitir acompanhar as execuções e comparar configurações e modos de operação. Também foram preservadas as informações de alergênicos e os avisos relacionados à declaração no rótulo físico. |
+| **ADR-009 — Implantação híbrida enxuta na Azure** | Utilizar uma VM Linux na Azure com Docker Compose para backend, PostgreSQL e ChromaDB, além de frontend hospedado em serviço estático e acesso HTTPS. | Adotar Kubernetes ou armazenamento em compartilhamento de rede inadequado à persistência do ChromaDB. | A proposta recebeu o aval de R3 na PR #46, em 25/11. O ambiente foi implantado após aprovado e está disponível com HTTPS desde 01/12, conforme a PR #80. |
 
-### 2.5. Síntese das decisões
+### 2.5. Síntese das decisões e situação atual
 
-A evolução das decisões arquiteturais consolidou três princípios fundamentais:
+A arquitetura consolidada segue alguns princípios:
 
-1. **Determinismo:** cálculos, limites normativos, roteamento e validação devem ser realizados por código e dados estruturados.
-2. **Rastreabilidade:** respostas explicativas devem estar fundamentadas em documentos oficiais recuperados pelo RAG, com versões de dados, modelos e prompts identificáveis.
-3. **Eficiência e segurança:** o LLM deve ser utilizado somente quando necessário, respeitando limites de chamadas, critérios de verificação e avisos normativos.
+1. **Separação entre cálculo e explicação:** valores nutricionais, limites e classificações são determinados por regras e dados estruturados; o LLM não substitui esses cálculos.
+2. **Confirmação humana:** a extração por OCR é apenas um pré-preenchimento. O usuário precisa confirmar os dados antes da análise.
+3. **Persistência especializada:** PostgreSQL armazena dados estruturados e ChromaDB mantém os documentos utilizados na recuperação por RAG.
+4. **Orquestração determinística:** o coordenador seleciona o agente conforme o tipo de requisição, sem delegar essa decisão ao LLM.
+5. **Comparação independente:** o agente de comparação utiliza diretamente os valores recebidos, sem RAG, consulta ao banco ou chamada ao LLM.
+6. **Verificação em avaliação:** os verificadores por regras e por LLM estão implementados, mas a escolha entre eles depende dos resultados do benchmark.
+7. **Versionamento e rastreabilidade:** a base `base_conhecimento_v3`, os embeddings, os parâmetros de fragmentação e os prompts possuem configurações definidas e versionadas.
+8. **Implantação validada:** a infraestrutura proposta no ADR-009 recebeu aval de R3 e está implantada com HTTPS.
 
-As decisões também estabelecem uma distinção entre funcionalidades implementadas e escolhas ainda dependentes de avaliação. A escolha do OCR, do verificador definitivo, dos embeddings e de alguns parâmetros de recuperação permanece condicionada aos respectivos benchmarks. A ADR-009 também permanece proposta, e não deve ser apresentada como decisão formalmente aprovada.
-
-Dessa forma, a arquitetura final não depende de um único modelo de linguagem para executar todo o processo: ela combina regras determinísticas, agentes especializados, recuperação documental e geração de explicações, mantendo o controle dos dados e das decisões normativas no backend.
+Entre os pontos que permanecem como evolução futura estão a avaliação de alternativas mais eficazes para extração automática, como Gemini Vision, e a conclusão do benchmark comparativo dos verificadores. Assim, o estado atual da arquitetura distingue funcionalidades implementadas, decisões já validadas e melhorias ainda em avaliação.
 
 ## 3. Dados e fontes
 
