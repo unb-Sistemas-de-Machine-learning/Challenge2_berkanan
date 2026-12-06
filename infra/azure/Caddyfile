@@ -25,8 +25,9 @@
 		respond "" 204
 	}
 
-	# Proxy reverso para FastAPI (sem log de corpo/image_base64 por LGPD)
-	handle {
+	# Rotas da API encaminhadas ao backend FastAPI (sem log de corpo/image_base64 por LGPD)
+	@api path /api /api/* /health /openapi.json /docs /docs/* /redoc
+	handle @api {
 		header Access-Control-Allow-Origin "{$CORS_ALLOWED_ORIGIN}"
 		header Access-Control-Allow-Methods "GET, POST, OPTIONS"
 		header Access-Control-Allow-Headers "Content-Type, Authorization"
@@ -35,5 +36,10 @@
 			header_down -Access-Control-Allow-Methods
 			header_down -Access-Control-Allow-Headers
 		}
+	}
+
+	# Frontend Mobile First (React/Vite SPA via Nginx) na mesma origem HTTPS
+	handle {
+		reverse_proxy frontend:80
 	}
 }

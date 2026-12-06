@@ -21,10 +21,8 @@ function getApiBaseUrl(): string {
   if (configuredUrl) return configuredUrl.replace(/\/+$/, "")
   if (import.meta.env.DEV) return "http://127.0.0.1:8000"
 
-  throw new ApiError(
-    "A URL da API não está configurada. Defina VITE_API_BASE_URL para produção.",
-    "configuration",
-  )
+  // Em produção atrás do Nginx/Caddy, URL vazia usa a própria origem HTTPS (/api/analyze) sem CORS.
+  return ""
 }
 
 async function analyze(payload: AnalysisRequest): Promise<AnalysisResponse> {

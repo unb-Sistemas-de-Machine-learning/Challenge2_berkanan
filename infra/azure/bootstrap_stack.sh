@@ -88,6 +88,9 @@ else
   "${COMPOSE[@]}" build backend
 fi
 
+echo "=== 4b. Construindo imagem do frontend (React/Vite + Nginx) ==="
+"${COMPOSE[@]}" build frontend
+
 echo "=== 5. Verificando coleção ChromaDB (${CHROMA_COLLECTION:-base_conhecimento_v3}) ==="
 COLLECTION_NAME="${CHROMA_COLLECTION:-base_conhecimento_v3}"
 MODEL_CACHE_VOL="challenge2-berkanan-prod_model_cache"
@@ -139,10 +142,10 @@ else
   echo "[OK] Coleção '${COLLECTION_NAME}' já possui ${CHROMA_COUNT} trechos indexados."
 fi
 
-echo "=== 6. Subindo backend e proxy TLS (Caddy) ==="
-"${COMPOSE[@]}" up -d --wait --remove-orphans backend caddy
+echo "=== 6. Subindo backend, frontend e proxy TLS (Caddy) ==="
+"${COMPOSE[@]}" up -d --wait --remove-orphans backend frontend caddy
 
-echo "=== 7. Validando saúde interna do backend (/health) ==="
+echo "=== 7. Validando saúde interna do backend (/health) e do frontend (/) ==="
 "${COMPOSE[@]}" exec -T backend python3 -c '
 import json, sys, urllib.request
 with urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=5) as resp:
@@ -151,5 +154,11 @@ print(json.dumps(data, ensure_ascii=False))
 if data.get("status") != "healthy":
     sys.exit(1)
 '
+FRONTEND_HTML="$("${COMPOSE[@]}" exec -T frontend wget -qO- http://127.0.0.1:80/)"
+if ! grep -qi "<!doctype html" <<< "${FRONTEND_HTML}"; then
+  echo "[ERRO] Frontend não retornou HTML válido na porta 80 interna." >&2
+  exit 1
+fi
+echo "[OK] Frontend servindo HTML válido na porta 80 interna."
 
 echo "[SUCESSO] Stack Azure operacional em https://${API_DOMAIN} (backend_image=${BACKEND_IMAGE}, origem=${BACKEND_IMAGE_SOURCE})"
