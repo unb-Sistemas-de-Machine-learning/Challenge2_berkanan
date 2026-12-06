@@ -81,7 +81,46 @@ Cada termo da pergunta virou uma métrica de avaliação (seção 6): **"confiá
 
 ## 3. Dados e fontes
 
-> `A ESCREVER` — **Davi (R4).** Fontes oficiais usadas e por quê; carga da TACO (597 alimentos, regra de valor ausente ≠ 0) e dos limites da IN 75; evolução da base de conhecimento (v1 → v2 → v3: extração do HTML oficial, modelo de embeddings, tamanho do trecho); checagens de consistência (#23, #55) e o caso da linha 368 da TACO, em que o erro está na própria tabela oficial; regras de extração do OCR.
+### 3.1 Fontes oficiais e governança relacional (`IMPLEMENTADO`; SBD `PENDENTE` de conferência integral)
+
+Todas as fontes textuais e normativas possuem registro rastreável em `fontes_documentos` ([`migrations/001_fontes.sql`](../../migrations/001_fontes.sql), `005`, `006`, `009` PR #29, `010` PR #32 e `011` PR #38), com link oficial, data de download, verificação de disponibilidade e dupla conferência contra o documento original (`chk_fontes_conferido_completo`):
+
+| Fonte oficial (`fontes_documentos`) | Órgão | Uso no sistema | Status e trechos na `v3` |
+|---|---|---|---|
+| Guia Alimentar para a População Brasileira (2ª ed., 2014) | Ministério da Saúde | Grau de processamento (NOVA) e orientação alimentar geral | `conferido` (`341` trechos) |
+| RDC 429/2020 | ANVISA | Regras da tabela nutricional obrigatória, porção, %VD e lupa frontal | `conferido` (`97` trechos — HTML DOU) |
+| IN 75/2020 | ANVISA | Limites de corte do "ALTO EM" (Anexo XV), arredondamento e exceções (Anexo XVI) | `conferido` (`178` trechos — HTML DOU) |
+| TACO (4ª ed. revisada e ampliada, 2011) | NEPA/UNICAMP | Referência estruturada por 100 g em `taco_alimentos` (`597` alimentos) | `conferido` (PostgreSQL) |
+| *Guideline: Sugars intake for adults and children* (2015) | OMS | Recomendação diária de açúcares livres (< 10% e < 5% da energia) | `conferido` (`228` trechos) |
+| *Guideline: Sodium intake for adults and children* (2012) | OMS | Limite diário de sódio (< 2 g/dia / < 5 g de sal) e hipertensão | `conferido` (`206` trechos) |
+| RDC 727/2022 | ANVISA | Declarações `"ALÉRGICOS: CONTÉM / PODE CONTER"` e `"CONTÉM LACTOSE"` (> 100 mg/100 g ou ml), substituindo as revogadas RDC 26/2015 e RDC 136/2017 (#20, PR #38) | `conferido` (`78` trechos — HTML DOU) |
+| Lei 10.674/2003 | Planalto | Obrigatoriedade de `"contém Glúten"` ou `"não contém Glúten"` (#20, PR #38) | `conferido` (`5` trechos — HTML Planalto) |
+| Diretrizes da Sociedade Brasileira de Diabetes (SBD) | SBD | Terapia nutricional de referência em diabetes tipo 2 | `pendente_conferencia` (`75` trechos; link verificado) |
+
+### 3.2 Dados estruturados: TACO, limites da IN 75 e consistência (`IMPLEMENTADO`)
+
+- **Carga determinística da TACO ([`migrations/002_taco_limites.sql`](../../migrations/002_taco_limites.sql) e [`007_carga_taco.sql`](../../migrations/007_carga_taco.sql)):** **597 alimentos** padronizados por 100 g, extraídos do PDF oficial por coordenadas 2D (`pdftotext -bbox`) unindo a Tabela 1 (composição centesimal e sódio) e a Tabela 2 (gorduras saturadas) pelo código do alimento. **Regra estrita de ausência (`NULL` ≠ `0`):** marcações `"NA"` (não aplicável), `"Tr"` (traços), `"*"` e células vazias são gravadas como `NULL`, nunca convertidas em `0.00`.
+- **Limites da IN 75/2020 e exceções do Anexo XVI ([`migrations/008_limites_in75.sql`](../../migrations/008_limites_in75.sql), [`backend/rotulagem.py`](../../backend/rotulagem.py), PR #31 e PR #45):** `limites_rotulagem` armazena os 6 limites literais do Anexo XV por 100 g / 100 ml (`açúcares adicionados`: `15 g` sólido / `7,5 g` líquido; `gorduras saturadas`: `6 g` / `3 g`; `sódio`: `600 mg` / `300 mg`) acompanhados da transcrição normativa, enquanto `rotulagem.py` aplica também as vedações e exceções condicionais do Anexo XVI (#21).
+- **Checagens de consistência e o erro editorial da linha 368 da TACO (#23, #55, PR #76, [`migrations/012_consistencia_taco.sql`](../../migrations/012_consistencia_taco.sql)):** ao ativar no banco as restrições aprovadas na `#23` (`saturados_g <= lipidios_g` e `carboidrato_g + proteina_g + lipidios_g <= 100`), o código `368` (*"Carne, bovina, maminha, grelhada"*) acusou `lipidios_g = 2,4 g` contra `saturados_g = 9,7 g`. A conferência direta no PDF oficial da TACO 4ª ed. confirmou que não houve erro nem deslocamento na extração (vizinhos `364`–`373` íntegros): a Tabela 1 (pág. 48) trazia composição centesimal internamente coerente (`umidade 65,3 g + proteína 30,7 g + lipídios 2,4 g + cinzas 1,4 g = 99,8 g/100 g`; Atwater `144,4 kcal ≈ 153 kcal`), enquanto a Tabela 2 (pág. 82) publicou `9,7 g` de saturados (`17,6 g` de ácidos graxos totais). Sem editar a `007` e sem inventar valor, a migração `012` ajustou `saturados_g = NULL` no código `368` antes de criar os `CHECK`s. Já em `produtos_lidos` (`003_cache.sql`), as restrições extras permaneceram desativadas no banco para não quebrar requisições com dados confirmados pelo usuário.
+
+### 3.3 Evolução da base vetorial no ChromaDB: `v1 → v2 → v3` (`IMPLEMENTADO`)
+
+| Coleção | Extração e segmentação | Modelo de embeddings | O que motivou a evolução e resultado |
+|---|---|---|---|
+| `base_conhecimento_v1` (#6) | `811` trechos (`500` chars) extraídos de PDF | Padrão implícito do ChromaDB (`all-MiniLM-L6-v2`, inglês) | Quebra da tabela do Anexo XV no PDF e modelo em inglês levaram o Recall@3 a **13,3%** no teste |
+| `base_conhecimento_v2` (#27, PR #38, PR #41) | `1.947` trechos (`500/100` chars); normas reextraídas do **HTML oficial do DOU/Planalto** + RDC 727 e Lei 10.674 | `paraphrase-multilingual-MiniLM-L12-v2` (`128` tokens) | Tabela do Anexo XV preservada íntegra; após remover regras contaminadas pelo teste (PR #41), obteve **53,3%** no teste, mas caiu para **28,0%** na validação |
+| `base_conhecimento_v3` (#54, PR #75, PR #99, [`scripts/ingest_chroma.py`](../../scripts/ingest_chroma.py)) | **`1.208` trechos contextuais (`800/150` chars)** repetindo cabeçalho de seção/anexo nas continuações | `intfloat/multilingual-e5-base` (`512` tokens, `onnx/model.onnx`, prefixos `query:` / `passage:`) | Fusão RRF (`Dense + Okapi BM25/IDF`), roteamento genérico por tema revisado e glossário PT→EN para a OMS; na configuração oficial da VM sem quantização nem reranker (#99), atingiu **60,0%** na validação, **56,7%** no teste e **43,8%** no conjunto cego (B `0%`, PR #78 e §6.3) |
+
+Na auditoria de execução em CPUs sem instrução `avx512_vnni` (`AMD Ryzen 5 5500U` e `AMD EPYC 7763` da VM Azure, #86), identificou-se que o artefato quantizado `onnx/model_qint8_avx512_vnni.onnx` (que havia alcançado `64,0%` sem reranker e `68,0%` com cross-encoder na validação em CPU com VNNI) sofria deriva entre lotes de 64 (ingestão) e consultas unitárias em máquinas sem VNNI (similaridade `0,92`–`0,98`), derrubando o recall para `36%`. Em [`backend/chroma_client.py`](../../backend/chroma_client.py) (PR #99), fixou-se `onnx/model.onnx` sem quantização (similaridade `1,000` isolado × lote) e o registro de `embedding_file` nos metadados da coleção.
+
+### 3.4 Regras determinísticas de extração e validação do OCR (`IMPLEMENTADO`)
+
+O módulo [`backend/ocr_extraction.py`](../../backend/ocr_extraction.py) (#8, PR #39 e PR #76) processa a saída textual do OCR segundo os contratos da RDC 429/2020, da RDC 727/2022 e de `mlops/experiments/testset/protocolo_fotos.md`:
+
+- **Extração estruturada e ausência ≠ zero:** expressões regulares extraem os 10 nutrientes obrigatórios na coluna por 100 g/100 ml (ou normalizam a partir da porção quando apenas esta é legível) e normalizam `"ALÉRGICOS: CONTÉM"` e `"PODE CONTER"` em listas padronizadas separadas por `;` (sem jamais inferir `"livre de alergênicos"`). Campos não encontrados permanecem `None` / `""` em `leituras.csv`, nunca `0` (convertendo para `0.0` apenas `"0"`, `"zero"` e `"não contém quantidade significativa"`).
+- **Consistência ativa como aviso não bloqueante (#23, #55, PR #76):** quatro regras rodam por padrão sinalizando `consistency_errors` com `requires_user_confirmation=True`, sem bloquear a confirmação manual: (1–2) `acucares_adicionados <= acucares_totais <= carboidratos`; (3) `gorduras_saturadas + gorduras_trans <= gorduras_totais + 0,5 g` (folga para arredondamento e quantidades não significativas declaradas como `"0"` nos Anexos III e IV da IN 75/2020); e (4) balanço energético de Atwater (`4×carb + 4×prot + 9×gord`, tolerância `±25%` ou `±25 kcal`).
+
+A avaliação empírica da extração sobre o conjunto de fotos reais (benchmark do OCR, PR #102) está detalhada na seção 6.6.
 
 ---
 
@@ -224,6 +263,7 @@ O conjunto de teste foi escrito antes do sistema. Ao conferir o gabarito nas fon
 - **Região da VM:** a VM está nos EUA (`northcentralus`), e não no Brasil como previa o ADR-009, por reaproveitar a máquina do Desafio 1. Como o sistema não armazena fotos nem dados de saúde, o impacto para a LGPD é pequeno.
 - **Reranker desligado em produção:** ganha 4 pontos de recall, mas não cabe no orçamento de latência da VM de 2 vCPUs.
 - **Agente de comparação descritivo:** compara os valores, mas não aplica os limites do ALTO EM. O gabarito das perguntas de comparação espera essa indicação.
-- **Modelo quantizado VNNI em CPU sem `avx512_vnni` (`#86`):** conferência na VM de staging confirmou `AMD EPYC 7763` (`SEM avx512_vnni` e `SEM avx512f`); como `backend/chroma_client.py` prioriza `onnx/model_qint8_avx512_vnni.onnx`, há desalinhamento de vetores até a troca para `onnx/model.onnx` (~1,1 GB, compatível com os `12 GB` de disco e `2,3 GiB` de RAM livres na VM) e reindexação (`FORCE_REINDEX=1`) antes de fechar `#34`.
+- **Modelo quantizado VNNI em CPU sem `avx512_vnni` (`#86`):** conferência na VM de staging confirmou `AMD EPYC 7763` (`SEM avx512_vnni` e `SEM avx512f`), onde `onnx/model_qint8_avx512_vnni.onnx` sofria deriva entre indexação em lote e consulta unitária; a troca para `onnx/model.onnx` (~1,1 GB, compatível com os `12 GB` de disco e `2,3 GiB` de RAM livres na VM) com registro de `embedding_file` nos metadados exige redeploy e reindexação (`FORCE_REINDEX=1`) na VM antes de consolidar as medições finais.
+- **Cobertura parcial da SBD e lacunas editoriais da TACO (R4):** a diretriz da SBD permanece como `pendente_conferencia` em `fontes_documentos` (`010_conferencia_fontes.sql`), com cobertura menor (`75` trechos na `v3`) que o Guia e as normas da ANVISA; já a TACO 4ª ed. não possui colunas de açúcares totais/adicionados e traz inconsistência editorial nos ácidos graxos do código `368` (*maminha grelhada*, mantido como `saturados_g = NULL` na migração `012`).
 - **Aplicação frontend e telemetria isolada do OCR (`PENDENTE`):** o pipeline CI/CD do frontend (`#81`) aguarda o código React/Vite (`#48`, `#59`) e o secret `AZURE_STATIC_WEB_APPS_API_TOKEN`; no backend, o retorno antecipado de `image_base64` (pré-confirmação do usuário) ainda não grava registro próprio em `metricas_requisicao` (`#7`).
 - `PENDENTE`: OCR (#18), LLM puro × RAG (#17), conforme o que for entregue até 04/12.
