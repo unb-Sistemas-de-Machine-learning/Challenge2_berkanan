@@ -7,8 +7,8 @@ Challenge 2 - Equipe Berkanan - Tópicos Especiais em Engenharia de Software - S
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![LangGraph](https://img.shields.io/badge/LangGraph-0.2+-1C3C3C)](https://langchain-ai.github.io/langgraph/)
-[![React](https://img.shields.io/badge/React-18_(Pendente)-61DAFB?logo=react&logoColor=white)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-5_(Pendente)-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)](https://react.dev/)
+[![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)
 [![ChromaDB](https://img.shields.io/badge/ChromaDB-vector_store-FF6F61)](https://www.trychroma.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/compose/)
@@ -16,6 +16,10 @@ Challenge 2 - Equipe Berkanan - Tópicos Especiais em Engenharia de Software - S
 Projeto acadêmico de Sistemas de Machine Learning e MLOps cujo objetivo é auxiliar consumidores brasileiros na leitura de rótulos nutricionais, identificação de alergênicos e comparação entre alimentos no momento da compra pelo celular, combinando visão computacional (OpenCV + OCR), cálculos determinísticos em banco relacional (PostgreSQL) e explicação fundamentada em fontes oficiais via RAG (ChromaDB + LangGraph).
 
 > **Aviso acadêmico:** este sistema possui caráter exclusivamente informativo e educacional e **não substitui** orientação médica ou nutricional profissional. Nunca afirma que um produto é livre de alergênicos e exige sempre a conferência da embalagem física.
+
+**Aplicação no ar:** <https://berkanan-challenge-2.duckdns.org> (frontend e API no mesmo domínio, VM na Azure).
+
+**Documentos finais:** [relatório final](docs/relatorio/relatorio_final.md) · [histórico do processo de ML](docs/processo/historico_ml.md) · [ADRs](docs/adr)
 
 **Acompanhamento do projeto:** [quadro no GitHub Projects](https://github.com/users/GustOki/projects/3), com as tarefas, os responsáveis e os prazos de cada semana.
 
@@ -75,40 +79,42 @@ Projeto acadêmico de Sistemas de Machine Learning e MLOps cujo objetivo é auxi
 
 ### Metas experimentais e de validação (`APROVADO`)
 
-As metas abaixo guiam os benchmarks conduzidos por **R3 (Cientista de Dados)** ao longo das semanas 2 a 6. São uma proposta inicial, a ajustar após a primeira medição. Nenhuma foi medida até 14/11, porque o backend ainda está em modo simulado:
+As metas abaixo guiaram os benchmarks conduzidos por **R3 (Cientista de Dados)**. Os resultados são das rodadas oficiais de 05/12, na API implantada na VM (`gemini-3.8-flash`, prompt v1.1, `base_conhecimento_v3` sem reranker), com as respostas corrigidas às cegas. Análise completa na seção 6 do [relatório final](docs/relatorio/relatorio_final.md).
 
-| Métrica | O que mede | Meta inicial | Semana | Status em 14/11 |
-|---|---|---|---|---|
-| **Acerto das respostas** | % de respostas corretas frente ao gabarito (50 perguntas) | RAG ≥ 15 pontos acima do LLM puro | 2 | `PENDENTE` |
-| **Fidelidade às fontes** | % de afirmações sustentadas pelo trecho citado | ≥ 90% | 2 | `PENDENTE` |
-| **Recall da recuperação (top 3)** | % com o trecho correto entre os 3 primeiros do ChromaDB | ≥ 80% | 2 | `PENDENTE` |
-| **Recusa correta** | % de perguntas fora da base respondidas com `"não há evidência suficiente"` | ≥ 90% | 2 | `PENDENTE` |
-| **Ganho do verificador (LLM)** | Comparativo entre Config. A (sem), B (regras) e C (LLM) | Adotar C só se ganhar **≥ +5 pts** de fidelidade sobre B com **≤ +3 s** de latência | 3 | `PENDENTE` (ferramenta pronta; aguardando backend real) |
-| **Acerto da extração (OCR)** | % de campos lidos corretamente (~30 fotos de rótulos) | ≥ 85% | 4 | `PENDENTE` |
-| **Custo/tempo da extração** | Tempo e recursos por foto | Comparativo Tesseract vs PaddleOCR vs Gemini Vision | 4 | `PENDENTE` |
-| **Tempo de resposta** | Latência mediana ponta a ponta em rede móvel 4G | ≤ 10 s | 5 | `PENDENTE` |
-| **Chamadas ao LLM** | Média de invocações ao LLM por resposta | ≤ 2 | 5 | `PENDENTE` (a API ainda não informa as chamadas) |
-| **Avaliação de usuários** | Clareza e utilidade (5 a 10 pessoas) | ≥ 4,0 de 5,0 | 6 | `PENDENTE` |
+| Métrica | O que mede | Meta | Resultado (05/12) |
+|---|---|---|---|
+| **Acerto das respostas** | % de respostas corretas frente ao gabarito | RAG ≥ 15 pontos acima do LLM puro | **Não atingida:** RAG 55,0% × LLM puro 75,0% (40 perguntas) |
+| **Fidelidade às fontes** | % de afirmações sustentadas pelo trecho citado | ≥ 90% | **Abaixo:** 83,1% (A) e 78,1% (B) |
+| **Recall da recuperação (top 3)** | % com o trecho correto entre os 3 primeiros do ChromaDB | ≥ 80% | **Abaixo:** 43,8% no conjunto cego (teste 56,7%, validação 60,0%) |
+| **Recusa correta** | % de perguntas fora do escopo recusadas | ≥ 90% | **Atingida:** 100% com RAG (LLM puro: 60%) |
+| **Ganho do verificador (LLM)** | Config. A (sem), B (regras) e C (LLM) | Adotar C só com **≥ +5 pts** de fidelidade sobre B e **≤ +3 s** | **C rejeitado:** +5,7 s sobre B |
+| **Acerto da extração (OCR)** | % de campos lidos corretamente | ≥ 85% | **Abaixo:** 6,6% dos campos com o Tesseract (19 fotos) |
+| **Custo/tempo da extração** | Tempo e recursos por foto | Comparativo Tesseract × PaddleOCR × Gemini Vision | Tesseract: 0,58 s por foto; PaddleOCR e Gemini Vision não medidos |
+| **Tempo de resposta** | Latência mediana ponta a ponta | ≤ 10 s | **Atingida:** 7,3 s (A), medida por banda larga |
+| **Chamadas ao LLM** | Média de invocações ao LLM por resposta | ≤ 2 | **Atingida:** 0,88 |
+| **Avaliação de usuários** | Clareza e utilidade (5 a 10 pessoas) | ≥ 4,0 de 5,0 | Não realizada (protocolo pronto) |
 
-### Objetivos x entregas (estado em 14/11/2026)
+### Objetivos x entregas (estado em 06/12/2026)
 
 | Frente / Entrega | Status | Evidência no repositório |
 |---|---|---|
 | **Preservação do baseline do backend (`whatsapp-v0.1.0`)** | `IMPLEMENTADO` | Snapshot imutável em [snapshots/backend/whatsapp-v0.1.0/](snapshots/backend/whatsapp-v0.1.0), hashes em `SHA256SUMS` e validador [scripts/verify_baseline.py](scripts/verify_baseline.py). |
 | **Preservação de contexto e ADRs (001 a 008)** | `IMPLEMENTADO` | Fontes originais em [docs/context/sources/](docs/context/sources), índice [docs/context/INDEX.md](docs/context/INDEX.md) e manifesto [docs/context/MANIFEST.yaml](docs/context/MANIFEST.yaml). |
-| **API Backend FastAPI (`POST /api/analyze`)** | `IMPLEMENTADO` (Esqueleto) | Aplicação `main:api` em [backend/main.py](backend/main.py) e contratos Pydantic em [backend/schemas.py](backend/schemas.py). |
-| **Orquestração LangGraph com verificador ligável** | `SIMULADO` (Esqueleto) | Fluxo `coordinator` → `nutritional` → `verifier` compilado em [backend/graph.py](backend/graph.py), retornando dados simulados (mock) nesta versão inicial. |
+| **API Backend FastAPI (`POST /api/analyze`)** | `IMPLEMENTADO` | [backend/main.py](backend/main.py) e [backend/schemas.py](backend/schemas.py): pergunta livre, leitura de foto, análise de dados confirmados e comparação, com `verifier_mode`, `modo_execucao` e `llm_calls`. |
+| **Orquestração LangGraph com verificador ligável** | `IMPLEMENTADO` | Coordenador por regras, agente nutricional (RAG + PostgreSQL), agente de comparação e verificador por regras (B) ou por LLM (C) em [backend/](backend). |
 | **Containerização Docker e Docker Compose** | `IMPLEMENTADO` | [backend/Dockerfile](backend/Dockerfile) e [compose.yaml](compose.yaml) orquestrando `backend`, `postgres` (PostgreSQL 16) e `chromadb` com volumes e healthchecks. |
 | **CI/CD com GitHub Actions e Smoke Tests** | `IMPLEMENTADO` | Pipeline [.github/workflows/ci.yml](.github/workflows/ci.yml) e script [scripts/smoke_backend.sh](scripts/smoke_backend.sh). |
 | **Estrutura MLOps (manifesto, prompts, índices, monitoramento)** | `IMPLEMENTADO` | Manifesto [mlops/manifests/runtime-manifest.yaml](mlops/manifests/runtime-manifest.yaml) e convenções em [mlops/](mlops). |
-| **Ferramentas de benchmark (R3)** | `IMPLEMENTADO` (sem resultados oficiais) | Validador do conjunto de teste, executor A/B/C contra a API e cálculo das métricas e da decisão C x B em [mlops/experiments/benchmark/](mlops/experiments/benchmark). |
-| **Conjunto de teste (50 perguntas)** | `RASCUNHO` fora do repo | Em revisão por R3; gabarito ainda não conferido nas fontes oficiais. Modelo do CSV em [mlops/experiments/testset/](mlops/experiments/testset). |
-| **Migrações SQL (TACO, limites IN 75, `metricas_requisicao`)** | `PENDENTE` no repo | Esquema revisado por R4 fora do repositório; aguardando inclusão dos arquivos `.sql` e conexão no código do backend. |
-| **Ingestão RAG no ChromaDB (`base_conhecimento_v1`)** | `PENDENTE` | Container ChromaDB pronto; aguardando ingestão das 5 fontes oficiais por R4. |
-| **Pipeline OpenCV + OCR + confirmação do usuário** | `PENDENTE` | Aguardando benchmark da semana 4 e integração por R4/R5. |
-| **Frontend Web Mobile First (React + Vite + Tailwind)** | `PENDENTE` | Diretório [frontend/](frontend) documentado, aguardando entrega do código por R5. |
+| **Ferramentas de benchmark (R3)** | `IMPLEMENTADO` | Executor A/B/C e LLM puro contra a API, métricas, recall, extração do OCR e correção às cegas em [mlops/experiments/benchmark/](mlops/experiments/benchmark); resultados oficiais em [mlops/experiments/results/](mlops/experiments/results). |
+| **Conjuntos de perguntas** | `IMPLEMENTADO` | Teste (50, congelado, gabarito conferido nas fontes), validação (25, para ajustes) e cego (16, escrito sem ver as regras) em [mlops/experiments/testset/](mlops/experiments/testset). |
+| **Migrações SQL (TACO, limites IN 75, `metricas_requisicao`)** | `IMPLEMENTADO` | Migrações `001` a `012` em [migrations/](migrations), aplicadas no CI em um PostgreSQL real e na VM. |
+| **Base de conhecimento no ChromaDB** | `IMPLEMENTADO` | `base_conhecimento_v3`: `multilingual-e5-base` sem quantização, 1.208 trechos, busca híbrida com BM25 ([scripts/ingest_chroma.py](scripts/ingest_chroma.py)). |
+| **OCR + regras + confirmação do usuário** | `IMPLEMENTADO` | Tesseract e regras de extração e consistência em [backend/ocr_extraction.py](backend/ocr_extraction.py). A leitura só pré-preenche os campos; a confirmação pelo usuário é obrigatória. |
+| **Frontend Web Mobile First (React + Vite + Tailwind)** | `IMPLEMENTADO` | [frontend/](frontend): pergunta, foto com compressão, confirmação dos valores e comparação. |
+| **Implantação na Azure** | `IMPLEMENTADO` | VM com Docker Compose, HTTPS via Caddy, deploy com rollback automático ([infra/azure/](infra/azure), ADR-009). |
+| **Avaliação com usuários** | Não realizada | Protocolo e formulário prontos em [mlops/experiments/avaliacao_usuarios/](mlops/experiments/avaliacao_usuarios); registrada como limitação. |
 
-Pendências detalhadas por pessoa, com responsável, prazo e dependências: [quadro do projeto no GitHub Projects](https://github.com/users/GustOki/projects/3) (issues #2 a #24). Resumo consolidado em [docs/context/INDEX.md](docs/context/INDEX.md).
+Histórico de tarefas, responsáveis e prazos: [quadro do projeto no GitHub Projects](https://github.com/users/GustOki/projects/3). Resumo consolidado em [docs/context/INDEX.md](docs/context/INDEX.md).
 
 ---
 
@@ -154,7 +160,7 @@ python -m benchmark.metrics results/<experimento>/correcao.csv          # métri
 python -m unittest discover -s tests -t .                               # testes das ferramentas
 ```
 
-Com o backend em modo simulado, o executor marca o experimento como não oficial (`"official": false`), e esse resultado não vale como evidência. Detalhes e regras de correção estão em [mlops/experiments/README.md](mlops/experiments/README.md).
+Uma rodada sem LLM real, com prompt sem versão ou com erros de HTTP é marcada como não oficial (`"official": false`) e não vale como evidência. Detalhes e regras de correção estão em [mlops/experiments/README.md](mlops/experiments/README.md).
 
 ---
 
@@ -209,7 +215,7 @@ A arquitetura aprovada em 11/11 e 13/11/2026 ([ADR-001 a ADR-008](docs/context/s
                          ▼                                                 ▼
 ┌────────────────────────────────────────────────┐ ┌───────────────────────┐
 │ POSTGRESQL 16 — Dados Estruturados (ADR-001/08)│ │ CHROMADB — RAG        │
-│ • taco_alimentos (por 100 g)                   │ │ • base_conhecimento_v1│
+│ • taco_alimentos (por 100 g)                   │ │ • base_conhecimento_v3│
 │ • limites_rotulagem ("ALTO EM" — IN 75/2020)   │ │ • Guia Alimentar,     │
 │ • produtos_lidos (cache + seção ALÉRGICOS)     │ │   RDC 429, IN 75,     │
 │ • metricas_requisicao (1 linha por requisição) │ │   OMS e SBD           │
@@ -247,24 +253,24 @@ A arquitetura aprovada em 11/11 e 13/11/2026 ([ADR-001 a ADR-008](docs/context/s
 
 | Camada | Tecnologia | Status no repositório |
 |---|---|---|
-| API | Python 3.12 + FastAPI + Uvicorn (`main:api`) | `IMPLEMENTADO` (esqueleto) |
+| API | Python 3.12 + FastAPI + Uvicorn (`main:api`) | `IMPLEMENTADO` |
 | Validação de contratos | Pydantic v2 | `IMPLEMENTADO` |
-| Orquestração de agentes | LangGraph + LangChain Core | `IMPLEMENTADO` (esqueleto) |
-| Pré-processamento de imagem | OpenCV | `APROVADO` / `PENDENTE` |
-| OCR em CPU | Tesseract ou PaddleOCR (definido no benchmark da semana 4) | `EM AVALIAÇÃO` / `PENDENTE` |
-| Vector store (RAG) | ChromaDB (`chromadb/chroma:0.5.20`) + embeddings HuggingFace | Container `IMPLEMENTADO` / Ingestão `PENDENTE` |
-| Banco relacional e métricas | PostgreSQL 16 (`postgres:16.4-alpine`) | Container `IMPLEMENTADO` / Migrações `PENDENTES` |
-| LLM | Google Gemini (com modelo alternativo configurável) | `APROVADO` / Integração `PENDENTE` |
+| Orquestração de agentes | LangGraph + LangChain Core | `IMPLEMENTADO` |
+| Compressão da imagem | No navegador (1280 px, JPEG até 300 KB) | `IMPLEMENTADO` (OpenCV no servidor não foi implementado) |
+| OCR em CPU | Tesseract (`por+eng`) | `IMPLEMENTADO` (PaddleOCR não medido) |
+| Vector store (RAG) | ChromaDB (`chromadb/chroma:0.5.20`) + `intfloat/multilingual-e5-base` (ONNX) | `IMPLEMENTADO` (`base_conhecimento_v3`) |
+| Banco relacional e métricas | PostgreSQL 16 (`postgres:16.4-alpine`) | `IMPLEMENTADO` (migrações 001 a 012) |
+| LLM | Google Gemini (`gemini-3.8-flash`, via API; nenhum modelo treinado pela equipe) | `IMPLEMENTADO` |
 | Containerização e CI/CD | Docker Compose + GitHub Actions | `IMPLEMENTADO` |
 | Monitoramento | Logs + PostgreSQL (`metricas_requisicao`); Grafana opcional na sem. 5; **sem Prometheus** | `APROVADO` |
 
-### Frontend (Previsto — R5)
+### Frontend (R5)
 
 | Camada | Tecnologia | Status no repositório |
 |---|---|---|
-| Framework | React 18 | `PENDENTE` |
-| Build | Vite 5 | `PENDENTE` |
-| Estilo | Tailwind CSS (Mobile First) | `PENDENTE` |
+| Framework | React 18 | `IMPLEMENTADO` |
+| Build | Vite 5 | `IMPLEMENTADO` |
+| Estilo | Tailwind CSS (Mobile First) | `IMPLEMENTADO` |
 
 ---
 
@@ -285,7 +291,7 @@ Challenge2_berkanan/
 │   ├── Dockerfile                 # Imagem Python 3.12.7-slim-bookworm (execução não-root)
 │   └── README.md                  # Instruções originais do backend
 ├── frontend/
-│   └── README.md                  # Requisitos Mobile First aguardando implementação React/Vite (R5)
+│   └── ...                        # Aplicação web Mobile First em React + Vite + Tailwind (R5)
 ├── infra/
 │   ├── scripts/check_compose.sh   # Validação sintática e de variáveis do compose.yaml
 │   └── README.md                  # Guia de infraestrutura e operação (R6)
@@ -297,7 +303,7 @@ Challenge2_berkanan/
 │   │   ├── benchmark/             # Validador do conjunto de teste, executor A/B/C e métricas (R3)
 │   │   ├── testset/               # Modelo do CSV do conjunto de teste
 │   │   ├── tests/                 # Testes das ferramentas de benchmark (unittest)
-│   │   └── README.md              # Rastreabilidade dos índices (base_conhecimento_v1...) e benchmarks
+│   │   └── README.md              # Rastreabilidade dos índices (base_conhecimento_v1 a v3) e benchmarks
 │   ├── monitoring/README.md       # Estratégia de observabilidade no PostgreSQL (ADR-008)
 │   └── README.md                  # Mapeamento dos 9 componentes MLOps (C1–C9) no projeto
 ├── docs/
@@ -420,7 +426,7 @@ curl -X POST http://localhost:8000/api/analyze \
 |---|---|---|---|
 | `request_type` | `"ocr_analysis"` \| `"comparison"` \| `"qa"` | `"ocr_analysis"` | Tipo de operação solicitada ao coordenador |
 | `text` | `string \| null` | `null` | Pergunta textual do usuário |
-| `image_base64` | `string \| null` | `null` | Imagem do rótulo comprimida em base64 (pipeline OCR pendente) |
+| `image_base64` | `string \| null` | `null` | Imagem do rótulo comprimida em base64 (lida pelo OCR; o resultado volta para confirmação) |
 | `product_ids` | `string[] \| null` | `null` | Identificadores de produtos para comparação |
 | `confirmed_data` | `{tipo_alimento, categoria_produto, values_per_100g, product_name} \| null` | `null` | Dados de rótulo confirmados pelo usuário |
 | `comparison_data` | `{basis, products} \| null` | `null` | Dois produtos validados; cada nutriente contém `value` e `unit` |
@@ -492,30 +498,30 @@ Definidas em [.env.example](.env.example) (nunca commitar `.env` com segredos re
 | `POSTGRES_HOST` / `POSTGRES_PORT` | `postgres` / `5432` | Host e porta do PostgreSQL na rede interna do Docker Compose |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | `berkanan_dev` / `berkanan_user` / `dev_only_change_me` | Credenciais de desenvolvimento do PostgreSQL |
 | `CHROMA_HOST` / `CHROMA_PORT` | `chromadb` / `8000` | Host e porta interna do ChromaDB |
-| `CHROMA_COLLECTION` | `base_conhecimento_v1` | Identificador versionado da coleção vetorial (ADR-006) |
-| `EMBEDDING_MODEL` | `not_configured` | Modelo de embeddings HuggingFace (a configurar por R4) |
-| `LLM_PROVIDER` / `LLM_MODEL` | `gemini` / `not_configured` | Provedor principal e versão do modelo de linguagem |
+| `CHROMA_COLLECTION` | `base_conhecimento_v3` | Identificador versionado da coleção vetorial (ADR-006) |
+| `EMBEDDING_MODEL` | `intfloat/multilingual-e5-base` | Modelo de embeddings (ONNX sem quantização, #99) |
+| `LLM_PROVIDER` / `LLM_MODEL` | `gemini` / `not_configured` | Provedor e versão do modelo de linguagem (na VM: `gemini-3.8-flash`) |
 | `LLM_FALLBACK_MODEL` | `not_configured` | Modelo alternativo caso a cota gratuita do Gemini se esgote |
 | `GEMINI_API_KEY` | `replace_with_your_local_key_do_not_commit` | Chave de API do Google Gemini |
 | `ENABLE_VERIFIER_DEFAULT` | `true` | Estado padrão do verificador (`enable_verifier`) |
-| `OCR_ENGINE` | `not_configured` | Ferramenta de OCR (`tesseract` ou `paddleocr`, pós-benchmark) |
+| `OCR_ENGINE` | `not_configured` | Rótulo do motor de OCR registrado nas métricas (o backend usa o Tesseract) |
 
 ---
 
 ## Como funciona o pipeline
 
-### 1. Extração de rótulos por OCR e regras (`APROVADO` no ADR-002 — implementação `PENDENTE`)
+### 1. Extração de rótulos por OCR e regras (ADR-002, `IMPLEMENTADO`)
 
 1. **Dispositivo móvel:** recorta a tabela nutricional e comprime a imagem para JPEG (~1280 px, até 300 KB).
-2. **Pré-processamento (OpenCV):** conversão para escala de cinza, correção de inclinação e binarização.
-3. **OCR em CPU:** Tesseract (português) ou PaddleOCR, definido pelo benchmark da semana 4 (~30 fotos reais, meta ≥ 85% de acerto).
+2. **OCR em CPU:** Tesseract (`por+eng`) no servidor. O pré-processamento com OpenCV previsto no ADR-002 não foi implementado.
+3. **Desempenho medido:** 6,6% dos campos lidos corretamente em 19 fotos reais (meta ≥ 85%). Em 82 a 86% dos erros o número nem aparece no texto lido, ou seja, o limite está na imagem. Por isso a leitura só pré-preenche os campos.
 4. **Extração e validação por regras:** expressões regulares extraem valor energético, carboidratos, açúcares totais e adicionados, proteínas, gorduras (totais, saturadas e trans), fibra, sódio, %VD e a seção `"ALÉRGICOS"`, normalizando para 100 g/ml e checando consistência (`açúcares totais <= carboidratos` e estimativa energética `4×C + 4×P + 9×G`).
-5. **Reserva multimodal e confirmação:** se a leitura falhar, aciona o LLM multimodal apenas nessa foto ou solicita correção ao usuário. **Em todos os casos, o usuário confirma os valores antes da análise.**
+5. **Confirmação:** se a leitura falhar, o app pede que o usuário digite os valores (a reserva multimodal prevista no ADR-002 não foi implementada). **Em todos os casos, o usuário confere e confirma os valores antes da análise.**
 
 ### 2. Orquestração LangGraph ([backend/graph.py](backend/graph.py) — ADR-004)
 
 - **Coordenador (`coordinator_node`):** identifica o tipo de requisição (`ocr_analysis`, `comparison`, `qa`) por regras determinísticas, sem gastar chamada ao LLM.
-- **Agente Nutricional / Comparação:** consulta os limites da IN 75/2020 e a tabela TACO no PostgreSQL via SQL/código determinístico e recupera os trechos normativos no ChromaDB (`base_conhecimento_v1`) para que o LLM redija a explicação citada. *(No baseline `v0.1.0`, retorna dados simulados).*
+- **Agente Nutricional / Comparação:** consulta os limites da IN 75/2020 e a tabela TACO no PostgreSQL via SQL/código determinístico e recupera os trechos normativos no ChromaDB (`base_conhecimento_v3`) para que o LLM redija a explicação citada. *(No baseline `v0.1.0`, retorna dados simulados).*
 - **Agente Verificador (`verifier_agent_node`):** habilitado quando `enable_verifier=true`.
 
 ### 3. Monitoramento no PostgreSQL (ADR-008)
@@ -596,19 +602,15 @@ Detalhes operacionais e requisitos para testes em celulares reais (HTTPS, limite
 
 ## Limitações conhecidas
 
-**Decisões em aberto (`PENDENTE`):**
-- Qual OCR fica (Tesseract ou PaddleOCR), definido no benchmark da semana 4.
-- Modelo alternativo ao Gemini.
-- Aprovação das checagens extras de consistência sugeridas por R4 (comentadas no SQL; só "açúcares totais ≤ carboidratos" está ativa).
-- Contrato da API para separar as configurações B e C (proposta: campo `verifier_mode`) e informar as chamadas ao LLM por resposta (`llm_calls`).
+Detalhes na seção 8 do [relatório final](docs/relatorio/relatorio_final.md). As principais:
 
-**Estado atual do código (`backend-whatsapp-v0.1.0`):**
-- **Agentes em modo simulado (mock):** `backend/graph.py` retorna resposta textual, fonte (`guia_alimentar_pag_45.pdf`), aviso e classificação fixos.
-- **Coordenador sem roteamento real:** `coordinator_node` ainda não desvia entre análise de rótulo, comparação de dois produtos e pergunta aberta.
-- **Verificador simplificado:** `verifier_agent_node` apenas checa `bool(state.get("matched_sources"))`, sem executar ainda as regras determinísticas completas (Config. B) nem chamada ao LLM (Config. C).
-- **Sem conexão ativa com bancos no código Python:** embora `postgres` e `chromadb` subam via `compose.yaml`, `backend/main.py` e `backend/graph.py` ainda não consultam o PostgreSQL nem o ChromaDB.
-- **Sem pipeline OCR integrado:** o campo `image_base64` existe no schema, mas ainda não passa por OpenCV ou Tesseract/PaddleOCR.
-- **Frontend ausente:** a interface React + Vite + Tailwind ainda será entregue em `frontend/`.
+- **Busca abaixo da meta:** recall de 43,8% no conjunto cego (meta 80%). Por isso, em acerto, o LLM puro superou o RAG (75% × 55%); o RAG ganhou em recusa correta (100% × 60%) e em respostas sustentadas por fonte.
+- **OCR abaixo da meta:** 6,6% dos campos com o Tesseract. A leitura só pré-preenche; a confirmação pelo usuário sustenta o fluxo. PaddleOCR e Gemini Vision não foram medidos.
+- **Sem avaliação com usuários** (métrica 10).
+- **Amostras pequenas:** 16 a 50 perguntas e 19 fotos; os números são estimativas.
+- **Reranker desligado em produção:** ganha 4 pontos de recall, mas não cabe no orçamento de latência da VM de 2 vCPUs.
+- **Região da VM:** `northcentralus` (EUA), e não `brazilsouth`, por reaproveitar a VM do Desafio 1 (ADR-009). O sistema não armazena fotos nem dados de saúde.
+- **Cota do LLM:** o Gemini depende da cota da API; quando ela se esgota, o sistema mantém os dados calculados por código e avisa que não conseguiu gerar a explicação.
 
 ---
 
@@ -626,9 +628,9 @@ Detalhes operacionais e requisitos para testes em celulares reais (HTTPS, limite
 | **Carlos** | **R5** Engenheiro de Software | API FastAPI; agente nutricional e verificador com LLM (Config. C); integração do OCR à API; aplicação web Mobile First (React + Vite + Tailwind) |
 | **Caio Soares de Andrade** | **R6** DevOps + **R7** MLOps | Estrutura do repositório, preservação de baselines, Docker Compose, ambientes, CI/CD (GitHub Actions); versionamento de prompts, índices e configurações; deploy e monitoramento |
 
-### Fontes oficiais previstas na base de conhecimento
+### Fontes oficiais da base de conhecimento
 
-> **`PENDENTE`:** a lista foi montada de memória; versões e links ainda precisam ser conferidos ao baixar (R4). No banco, as 5 fontes viram 6 registros em `fontes_documentos` (RDC 429 e IN 75 separadas, porque os limites vêm da IN 75), todos `pendente_conferencia` em 14/11.
+> Versões e links conferidos por R4 (migrações `009` a `011`); a diretriz da SBD segue `pendente_conferencia`. No banco, as fontes ficam em `fontes_documentos`, com a RDC 429 e a IN 75 separadas, porque os limites vêm da IN 75.
 
 - **Ministério da Saúde:** *Guia Alimentar para a População Brasileira* (2ª ed., 2014) — ChromaDB (RAG)
 - **ANVISA:** *RDC nº 429/2020* e *Instrução Normativa — IN nº 75/2020* (rotulagem nutricional e frontal "ALTO EM") — ChromaDB (texto) e PostgreSQL (limites numéricos)

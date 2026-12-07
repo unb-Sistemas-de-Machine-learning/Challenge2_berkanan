@@ -63,7 +63,7 @@ Cada execução oficial de benchmark deve vincular seus resultados ao estado exa
 
 ## 3. Ferramentas do benchmark (`mlops/experiments/benchmark/`)
 
-> **Status:** `IMPLEMENTADO` (ferramentas) em 14/11/2026. Nenhum resultado oficial ainda: o backend está em modo mock e o conjunto de teste ainda não foi conferido nas fontes.
+> **Status:** `IMPLEMENTADO` (ferramentas) em 14/11/2026. **Resultados oficiais em 05/12/2026** (seção 4).
 
 Só biblioteca padrão do Python (sem dependências). Rodar de dentro de `mlops/experiments/`:
 
@@ -95,15 +95,13 @@ python -m unittest discover -s tests -t .
 - `refused` só vale para a categoria G; o executor pré-preenche `1` quando a resposta contém "não há evidência suficiente", e o corretor confirma.
 - A latência registrada é a medida no cliente (inclui rede), não o `response_time_ms` do servidor.
 
-**Pendências de contrato com R2/R5 (`PROPOSTO`):**
-- Hoje a API só tem `enable_verifier`, então B e C são indistinguíveis. O executor já envia `verifier_mode: "rules" | "llm"` (ignorado pelo `backend/schemas.py` atual); falta a API implementar esse campo ou outro equivalente.
-- A resposta da API ainda não informa quantas chamadas ao LLM fez. O executor lê o campo `llm_calls` se ele existir.
+**Contrato com a API (`IMPLEMENTADO`):** a API recebe `verifier_mode` (`"rules"` para B, `"llm"` para C) e `modo_execucao` (`"rag"` ou `"llm_puro"`), e devolve `llm_calls` em cada resposta.
 
 **Resultados:** pastas `results/mock_*` (backend em mock) não são versionadas. Só resultados oficiais (`run.json` com `"official": true`) entram no repositório.
 
 ### 3.1 Benchmark de extração (`benchmark/extraction.py`)
 
-> **Status:** ferramenta `IMPLEMENTADO`; protocolo das fotos `PROPOSTO` em 14/11/2026; fotos e gabarito `PENDENTE`.
+> **Status:** ferramenta `IMPLEMENTADO`; 19 fotos reais e gabaritos em [testset/gabarito_fotos/](testset/gabarito_fotos); medição do Tesseract em 05/12/2026 (seção 4).
 
 Compara campo a campo o que cada motor de OCR leu com o gabarito digitado das fotos. Calcula o acerto (meta ≥ 85%), o recall da linha "ALÉRGICOS" (destacando falsos negativos) e o tempo mediano por foto. Protocolo das fotos, regras de digitação e formato que o pipeline de OCR deve entregar: [testset/protocolo_fotos.md](testset/protocolo_fotos.md).
 
@@ -113,7 +111,7 @@ python -m benchmark.extraction testset/gabarito_fotos.csv results/<experimento>/
 
 ### 3.2 Recall da recuperação (`benchmark/recall.py`)
 
-> **Status:** ferramenta `IMPLEMENTADO` em 17/11/2026; medição oficial `PENDENTE` (aguarda as issues #27 e #20 na base).
+> **Status:** ferramenta `IMPLEMENTADO` em 17/11/2026; medição final em 05/12/2026 (seção 4).
 
 Faz cada pergunta do conjunto ao ChromaDB com a mesma função do backend (`query_knowledge_base`) e conta acerto quando um dos k primeiros trechos é do documento esperado **e** contém, literalmente, um trecho-chave de [testset/recall_gabarito.csv](testset/recall_gabarito.csv). Meta: ≥ 80% no top 3. Erro de conexão interrompe a medição em vez de contar como "não recuperou".
 
@@ -142,3 +140,18 @@ python -m benchmark.recall --k 3 --collection base_conhecimento_v2 \
 ```
 
 **Linha de base (22/11, `base_conhecimento_v2` sem as regras do teste): 28,0%** (A 57%, B 14%, E 40%, F 0%). No teste, a mesma busca dá 53,3%: a busca generaliza mal para perguntas novas, principalmente em rotulagem e OMS.
+
+---
+
+## 4. Resultados oficiais (05/12/2026)
+
+API implantada na VM (`gemini-3.8-flash`, prompt v1.1, `base_conhecimento_v3` sem reranker, modelo de embeddings sem quantização). Análise completa na seção 6 do [relatório final](../../docs/relatorio/relatorio_final.md).
+
+| Experimento | Resultado | Meta | Pasta |
+|---|---|---|---|
+| Recall@3 (v3) | Cego **43,8%** · teste 56,7% · validação 60,0% | ≥ 80% | medição registrada no PR #99 |
+| Verificador A × B × C | Mediana A 7,3 s · B 7,4 s · C 13,1 s; fidelidade A 83,1% · B 78,1%. **C rejeitado** (+5,7 s) | C só com ≥ +5 pts e ≤ +3 s | `results/verificador_20261205/` |
+| LLM puro × RAG | Acerto LLM puro **75,0%** × RAG 55,0%; recusa correta 60% × 100% | RAG ≥ LLM puro + 15 pts | `results/rag_vs_llm_puro_20261205/` |
+| Extração (Tesseract) | **6,6%** dos campos, 13% dos alergênicos, 0,58 s por foto (19 fotos) | ≥ 85% | `results/ocr_tesseract_20261205/` |
+
+A correção das respostas foi feita às cegas (`benchmark/dividir_correcao.py`, [GUIA_CORRECAO.md](GUIA_CORRECAO.md)), em 40 das 50 perguntas; método e cobertura em `results/correcao_20261205/README.md`.
