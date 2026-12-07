@@ -231,7 +231,20 @@ A avaliação empírica da extração sobre o conjunto de fotos reais (benchmark
 
 ## 4. Aplicação
 
-> `A ESCREVER` — **Carlos (R5).** API (`POST /api/analyze`, contrato com `confirmed_data` e `comparison_data`, #72); agente nutricional (RAG + classificação determinística); verificador por LLM (configuração C); integração do OCR; app web Mobile First (telas, confirmação dos dados lidos, compressão da foto no celular). Prints das telas.
+**API (`IMPLEMENTADO`).** `POST /api/analyze` atende quatro tipos de pedido: pergunta em texto (`request_type: "qa"`), leitura de foto para pré-preenchimento (`"ocr_analysis"` com `image_base64`), análise de dados confirmados pelo usuário (`confirmed_data`) e comparação de dois produtos na mesma base (`"comparison"` com `comparison_data`). O contrato de `confirmed_data` e `comparison_data` está em #72. A resposta devolve `llm_calls` (#13, #40) e a configuração usada: `verifier_mode` e `modo_execucao` (`rag` ou `llm_puro`, #87), que também vão para a telemetria.
+
+**Agente nutricional (`IMPLEMENTADO`).** Responde a partir do RAG, com as fontes recuperadas listadas na resposta. A classificação ALTO EM (IN 75/2020, Anexos XV e XVI) é calculada por código; o LLM apenas redige a explicação. A correção que não incluía a pergunta do usuário no prompt está em #92 (PR #94) e no prompt versionado `nutritional_agent_v1.1.yaml`. Sem fonte suficiente, a resposta diz "não há evidência suficiente". Pedidos fora do escopo (diagnóstico, dieta individual, dose de medicamento, marca) são recusados com encaminhamento a profissional.
+
+**Verificador por LLM, configuração C (`IMPLEMENTADO`, `NÃO ADOTADO`).** Está no código, mas não é a configuração de produção: na rodada de 05/12 ficou acima do verificador por regras (B). Detalhes em §6.4.
+
+**OCR na API (`IMPLEMENTADO`).** A foto só pré-preenche o formulário de confirmação. Nenhuma análise ocorre sem a confirmação do usuário.
+
+**App web Mobile First (`IMPLEMENTADO`, #95 e #104).** Telas de pergunta, comparação, rótulo (foto ou digitação) e resultado com fontes. A foto é comprimida no próprio celular (maior lado até 1280 px, JPEG de até 300 KB). Se a leitura vier vazia, o app avisa; depois de toda leitura, pede conferência dos valores. A publicação na VM pelo Caddy (#106) está `IMPLEMENTADO` até confirmação de que está na `main`.
+
+![Figura 1 — Início: perfil de saúde e três caminhos](images/img_1.png)
+![Figura 2 — Confirmação dos dados lidos do rótulo](images/img_2.png)
+![Figura 3 — Comparação de dois produtos](images/img_3.png)
+![Figura 4 — Pergunta ao sistema, com resposta e fontes](images/img_4.png)
 
 ---
 
@@ -371,4 +384,4 @@ O conjunto de teste foi escrito antes do sistema. Ao conferir o gabarito nas fon
 - **Modelo quantizado VNNI em CPU sem `avx512_vnni` (`#86`):** conferência na VM de staging confirmou `AMD EPYC 7763` (`SEM avx512_vnni` e `SEM avx512f`), onde `onnx/model_qint8_avx512_vnni.onnx` sofria deriva entre indexação em lote e consulta unitária; a troca para `onnx/model.onnx` (~1,1 GB, compatível com os `12 GB` de disco e `2,3 GiB` de RAM livres na VM) com registro de `embedding_file` nos metadados exige redeploy e reindexação (`FORCE_REINDEX=1`) na VM antes de consolidar as medições finais.
 - **Cobertura parcial da SBD e lacunas editoriais da TACO (R4):** a diretriz da SBD permanece como `pendente_conferencia` em `fontes_documentos` (`010_conferencia_fontes.sql`), com cobertura menor (`75` trechos na `v3`) que o Guia e as normas da ANVISA; já a TACO 4ª ed. não possui colunas de açúcares totais/adicionados e traz inconsistência editorial nos ácidos graxos do código `368` (*maminha grelhada*, mantido como `saturados_g = NULL` na migração `012`).
 - **Aplicação frontend e telemetria isolada do OCR (`PENDENTE`):** o pipeline CI/CD do frontend (`#81`) aguarda o código React/Vite (`#48`, `#59`) e o secret `AZURE_STATIC_WEB_APPS_API_TOKEN`; no backend, o retorno antecipado de `image_base64` (pré-confirmação do usuário) ainda não grava registro próprio em `metricas_requisicao` (`#7`).
-- `PENDENTE`: OCR (#18), LLM puro × RAG (#17), conforme o que for entregue até 04/12.
+- **Aplicação (Carlos, `PENDENTE`):** a resposta do OCR (`ExtractedOCRData`) só traz nome do produto e valores por 100 g; alergênicos e avisos de consistência não são devolvidos, e o usuário os informa na confirmação. Além disso, a leitura da foto antes da confirmação não grava registro próprio em `metricas_requisicao` (#7).
