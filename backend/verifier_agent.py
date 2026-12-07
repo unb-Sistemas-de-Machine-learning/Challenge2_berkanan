@@ -1,9 +1,12 @@
 
+import logging
 import math
 import os
 from typing import Any, Dict, List
 
 from state import AgentState
+
+logger = logging.getLogger(__name__)
 
 try:
     from google import genai
@@ -46,6 +49,41 @@ def _gemini_client():
         return genai.Client(api_key=api_key, http_options=http_options)
     except Exception:
         return None
+
+
+def _is_valid_api_key(value: str | None) -> bool:
+    cleaned = (value or "").strip()
+    return bool(cleaned and not cleaned.startswith(("replace_with", "CHANGE_ME")))
+
+
+def _fallback_gemini_client() -> tuple[Any, str] | tuple[None, None]:
+    primary_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    fallback_key = (os.getenv("FALLBACK_API_KEY") or "").strip()
+    primary_model = os.getenv("LLM_MODEL", "").strip()
+    fallback_model = os.getenv("LLM_FALLBACK_MODEL", "").strip()
+
+    if not fallback_model or fallback_model == "not_configured":
+        fallback_model = primary_model
+
+    if not _is_valid_api_key(fallback_key) or not fallback_model or fallback_model == "not_configured":
+        return None, None
+
+    if fallback_key == primary_key and fallback_model == primary_model:
+        return None, None
+
+    if genai is None:
+        return None, None
+
+    try:
+        http_options = (
+            types.HttpOptions(timeout=_get_gemini_timeout_ms()) if types is not None else None
+        )
+        if http_options is None:
+            return genai.Client(api_key=fallback_key), fallback_model
+        return genai.Client(api_key=fallback_key, http_options=http_options), fallback_model
+    except Exception as exc:
+        logger.warning("Gemini fallback indisponível no verificador: %s", exc)
+        return None, None
 
 
 def _get_llm_call_limit() -> int:
@@ -238,10 +276,24 @@ A resposta está 100% suportada pelas fontes?
 Responda apenas 'SIM' ou 'NAO'.
 """
         llm_calls += 1
-        response = client.models.generate_content(
-            model=model_name,
-            contents=prompt,
-        )
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=prompt,
+            )
+        except Exception as primary_exc:
+            fallback_client, fallback_model = _fallback_gemini_client()
+            if fallback_client is None or not fallback_model:
+                raise
+            logger.warning(
+                "Falha na chamada primária Gemini no verificador (%s); tentando fallback com modelo %s.",
+                primary_exc,
+                fallback_model,
+            )
+            response = fallback_client.models.generate_content(
+                model=fallback_model,
+                contents=prompt,
+            )
         normalized = (response.text or "").strip().upper()
         passed = normalized == "SIM"
         return {

@@ -1,11 +1,12 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from nutritional_agent import (
     AVISO_SAUDAVEL,
     _deterministic_classification,
     _deterministic_nutrition_analysis,
+    _get_fallback_gemini_client,
     nutritional_agent_node,
 )
 from rotulagem import LIMITES_RESERVA, classificar_alto_em
@@ -990,6 +991,68 @@ class TestNutritionalAgentDeterministicTone(unittest.TestCase):
             "Categoria de produto não reconhecida" in aviso
             for aviso in resultado["warnings"]
         ))
+
+    def test_gemini_primary_failure_uses_fallback_client(self):
+        primary_client = Mock()
+        primary_client.models.generate_content.side_effect = RuntimeError(
+            "429 RESOURCE_EXHAUSTED"
+        )
+        fallback_client = Mock()
+        fallback_client.models.generate_content.return_value = SimpleNamespace(
+            text='{"draft_response": "Explicacao via fallback.", "classification_tone": "EVITAR", "warnings": []}'
+        )
+
+        dados = {
+            "tipo_alimento": "solido",
+            "acucares_adicionados_g": 20,
+            "gorduras_saturadas_g": 0,
+            "sodio_mg": 0,
+        }
+        with (
+            patch.dict("os.environ", {"LLM_MODEL": "gemini-3.8-flash"}),
+            patch("nutritional_agent.database.get_taco_alimento", return_value=[]),
+            patch("nutritional_agent.database.get_limites_rotulagem", return_value=[]),
+            patch(
+                "nutritional_agent._get_gemini_model",
+                return_value=primary_client,
+            ),
+            patch(
+                "nutritional_agent._get_fallback_gemini_client",
+                return_value=(fallback_client, "gemini-3.5-flash-lite"),
+            ),
+            patch(
+                "nutritional_agent.query_knowledge_base",
+                return_value=[
+                    {"text": "Fonte oficial.", "source": "in_75.pdf", "similarity": 0.9}
+                ],
+            ),
+            patch("nutritional_agent.socket.create_connection"),
+        ):
+            resultado = nutritional_agent_node({
+                "extracted_ocr_data": dados,
+                "llm_calls": 0,
+            })
+
+        fallback_client.models.generate_content.assert_called_once()
+        self.assertEqual(
+            fallback_client.models.generate_content.call_args.kwargs["model"],
+            "gemini-3.5-flash-lite",
+        )
+        self.assertEqual(resultado["draft_response"], "Explicacao via fallback.")
+        self.assertEqual(resultado["classification_tone"], "EVITAR")
+        self.assertEqual(resultado["llm_calls"], 1)
+
+    def test_gemini_fallback_same_key_and_model_returns_none(self):
+        with patch.dict(
+            "os.environ",
+            {
+                "GEMINI_API_KEY": "same-key",
+                "FALLBACK_API_KEY": "same-key",
+                "LLM_MODEL": "gemini-3.5-flash-lite",
+                "LLM_FALLBACK_MODEL": "gemini-3.5-flash-lite",
+            },
+        ):
+            self.assertEqual(_get_fallback_gemini_client(), (None, None))
 
 
 if __name__ == "__main__":
