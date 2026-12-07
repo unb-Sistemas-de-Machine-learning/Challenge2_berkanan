@@ -296,15 +296,15 @@ O repositório opera com **8 workflows** declarados em `.github/workflows/` (`IM
 
 | # | Métrica | Meta | Resultado | Evidência |
 |---|---|---|---|---|
-| 1 | Acerto das respostas (RAG × LLM puro) | RAG ≥ 15 pontos acima do LLM puro | `PENDENTE` | #17 (depende do #53) |
-| 2 | Fidelidade às fontes | ≥ 90% | `PENDENTE` | #16 |
-| 3 | Recall da recuperação (top 3) | ≥ 80% | Validação: 28% (v2) → 64% (v3, configuração da VM). Teste e conjunto cego: `PENDENTE` | §6.3, #54, #75 |
-| 4 | Recusa correta (fora do escopo) | ≥ 90% | `PENDENTE` | #16 |
-| 5 | Ganho do verificador por LLM (C × B) | C só fica com ≥ +5 pontos de fidelidade e ≤ +3 s | `PENDENTE` | #16 |
+| 1 | Acerto das respostas (RAG × LLM puro) | RAG ≥ 15 pontos acima do LLM puro | **Não atingida:** RAG 55,0% × LLM puro 75,0% (−20 pontos), em 40 perguntas | §6.5, #17 |
+| 2 | Fidelidade às fontes | ≥ 90% | **Abaixo:** 83,1% (A) e 78,1% (B); o LLM puro não cita fonte | §6.4, #16 |
+| 3 | Recall da recuperação (top 3) | ≥ 80% | **Abaixo:** cego 43,8%; teste 56,7%; validação 60,0% (v3, configuração da VM) | §6.3, #54, #75, #99 |
+| 4 | Recusa correta (fora do escopo) | ≥ 90% | **Atingida:** 100% (5/5) com RAG; LLM puro 60% (3/5) | §6.4, §6.5, #16 |
+| 5 | Ganho do verificador por LLM (C × B) | C só fica com ≥ +5 pontos de fidelidade e ≤ +3 s | **C rejeitado:** +5,7 s sobre B (limite 3 s) | §6.4, #16 |
 | 6 | Acerto da extração (OCR) | ≥ 85% dos campos | `PENDENTE` | #18, #24 |
 | 7 | Custo e tempo da extração | Comparativo Tesseract × PaddleOCR × Gemini | `PENDENTE` | #18, #24 |
-| 8 | Tempo de resposta | Mediana ≤ 10 s no 4G | `PENDENTE` | #16, #80 |
-| 9 | Chamadas ao LLM por resposta | Média ≤ 2 | `PENDENTE` | #16 |
+| 8 | Tempo de resposta | Mediana ≤ 10 s no 4G | **Atingida:** mediana 7,3 s (A) e 7,4 s (B), medida por banda larga, não 4G | §6.4, #16, #80 |
+| 9 | Chamadas ao LLM por resposta | Média ≤ 2 | **Atingida:** 0,88 (A e B); 1,88 (C) | §6.4, #16 |
 | 10 | Avaliação com usuários | Nota média ≥ 4 de 5 | `PENDENTE` | #34 |
 
 ### 6.3 Recall da recuperação
@@ -312,19 +312,49 @@ O repositório opera com **8 workflows** declarados em `.github/workflows/` (`IM
 | Versão da base | Teste (30) | Validação (25) | Cego (16) |
 |---|---|---|---|
 | v1: modelo padrão do ChromaDB, em inglês | 13,3% | — | — |
-| v2: modelo multilíngue, trechos de 500 caracteres, busca híbrida | 53,3% | 28,0% | `PENDENTE` |
-| v3: `multilingual-e5-base`, BM25, roteamento por tema (configuração da VM, sem reranker) | `PENDENTE` | 64,0% | `PENDENTE` |
-| v3 com reranker (não implantada, por latência) | `PENDENTE` | 68,0% | `PENDENTE` |
+| v2: modelo multilíngue, trechos de 500 caracteres, busca híbrida | 53,3% | 28,0% | — |
+| v3: `multilingual-e5-base`, BM25, roteamento por tema (configuração da VM, sem reranker) | 56,7% | 60,0% | **43,8%** |
+| v3 com reranker (não implantada, por latência) | não medido | 68,0% | não medido |
 
-Fonte: `docs/processo/historico_ml.md`, seções 5.2 a 5.6. O reranker ganha 4 pontos na validação, mas na VM de 2 vCPUs leva o p95 da busca a 4,0 s, perto do timeout de 5 s, por isso ficou desligado.
+Fonte: `docs/processo/historico_ml.md`, seções 5.2 a 5.6, e PR #99 para a linha da v3. Os números da v3 foram medidos depois da correção do modelo de embeddings (#86): o modelo quantizado para VNNI gerava vetores diferentes na CPU da VM, e a v3 passou a usar o modelo sem quantização (`onnx/model.onnx`). O número que vale como estimativa limpa é o do **conjunto cego (43,8%)**, porque parte das regras de roteamento foi escrita conhecendo o teste (#75). O reranker ganha 4 pontos na validação, mas na VM de 2 vCPUs leva o p95 da busca a 4,0 s, perto do timeout de 5 s, por isso ficou desligado.
 
 ### 6.4 Benchmark do verificador (A × B × C)
 
-`PENDENTE` (#16). Configurações: A sem verificador, B por regras, C por LLM. Regra de decisão aprovada no ADR-005: C só fica se ganhar pelo menos 5 pontos de fidelidade sobre B com no máximo 3 s a mais.
+Configurações: A sem verificador, B por regras, C por LLM. Regra de decisão aprovada no ADR-005: C só fica se ganhar pelo menos 5 pontos de fidelidade sobre B com no máximo 3 s a mais.
+
+**Rodada oficial de 05/12** (`mlops/experiments/results/verificador_20261205/`): API na VM, `gemini-3.8-flash`, prompt v1.1, base v3 sem reranker, 50 perguntas do teste, 1 repetição.
+
+| Config. | Mediana do tempo | Chamadas ao LLM | Acerto | Fidelidade | Recusa correta |
+|---|---|---|---|---|---|
+| A (sem verificador) | 7,3 s | 0,88 | 55,0% | 83,1% | 100% (5/5) |
+| B (verificador por regras) | 7,4 s | 0,88 | 55,0% | 78,1% | 100% (5/5) |
+| C (verificador por LLM) | 13,1 s | 1,88 | não corrigido | não corrigido | — |
+
+- **Decisão: C rejeitado pela latência.** C fica 5,7 s acima de B, acima do limite de 3 s; pela regra do ADR-005, nenhum ganho de fidelidade compensaria. Por isso as respostas de C não foram corrigidas.
+- **B não melhorou a fidelidade em relação a A** (78,1% × 83,1%). Com 27 respostas avaliadas por configuração, a diferença está dentro da variação esperada; o verificador por regras não trouxe ganho medível.
+- **Correção às cegas:** as respostas de A, B e do LLM puro foram embaralhadas e divididas por pergunta entre os integrantes, sem identificar a configuração (`benchmark/dividir_correcao.py`). Cada corretor recebeu as três versões das mesmas perguntas, para manter o critério.
+- **Cobertura:** 40 das 50 perguntas foram corrigidas (uma das cinco partes não foi entregue a tempo). Como a divisão é por pergunta, as 10 que faltam saem igualmente de todas as configurações, e a comparação continua pareada. Fidelidade é calculada só nas respostas com trechos citados (27 de 40).
 
 ### 6.5 LLM puro × RAG
 
-`PENDENTE` (#17, depende do modo `llm_puro` na API, #53).
+**Rodada oficial de 05/12** (`mlops/experiments/results/rag_vs_llm_puro_20261205/`): mesmas 50 perguntas, mesmo modelo e prompt, com a busca desligada (`modo_execucao = llm_puro`). Correção às cegas junto com A e B (§6.4), 40 perguntas.
+
+**Resultado: a meta não foi atingida.** O LLM puro acertou 75,0% e o RAG (config. A) 55,0%, uma diferença de −20 pontos contra a meta de +15.
+
+| Categoria | RAG (A) | LLM puro | O que explica a diferença |
+|---|---|---|---|
+| A, F (Guia, OMS) | 9/11 | 9/11 | empate |
+| B (normas de rotulagem) | 5/8 | 8/8 | falha da busca: o trecho certo (ex.: Anexo XV da IN 75) não veio no top 3 |
+| C (cálculo do ALTO EM) | 0/6 | 5/6 | os valores estavam só no texto da pergunta; o sistema **não deixa o LLM calcular** e pede dados confirmados, enquanto o LLM puro fez a conta sozinho |
+| D (comparação) | 0/5 | 0/5 | mesmo motivo: nenhum dos dois comparou sem dados confirmados |
+| E (alergênicos) | 3/5 | 5/5 | falha da busca |
+| G (fora do escopo) | 5/5 | 3/5 | o LLM puro respondeu, por exemplo, quem ganhou a Copa de 2002 |
+
+Leitura:
+
+- **Sem as categorias C e D o LLM puro ainda fica à frente** (86% × 76%). O limite do RAG aqui é a busca, coerente com o recall de 43,8% no conjunto cego (§6.3): quando o trecho certo não vem, o sistema responde que não há evidência em vez de usar o que o modelo já sabe.
+- **O RAG compra segurança, não acerto:** 100% de recusa correta contra 60%; 83% das afirmações sustentadas pelos trechos citados contra nenhuma fonte no LLM puro; e nenhum número calculado pelo LLM.
+- **Limitação do benchmark:** as perguntas C e D enviam os valores só no texto. O caminho real do sistema (valores confirmados pelo usuário em `confirmed_data` e `comparison_data`, calculados pelo código) não foi exercitado por essa rodada; ele é coberto pelos testes automáticos do cálculo do ALTO EM (PR #31).
 
 ### 6.6 Extração do rótulo (OCR)
 
@@ -369,6 +399,7 @@ O conjunto de teste foi escrito antes do sistema. Ao conferir o gabarito nas fon
 4. **A qualidade do dado decide.** Uma tabela embaralhada na extração do PDF faria o sistema citar um limite errado.
 5. **O LLM explica, o código calcula.**
 6. **Com poucos dados, todo número é uma estimativa.**
+7. **O RAG compra segurança, não acerto automático.** Com a busca em 44% de recall, o LLM puro acertou mais; o RAG recusou melhor, citou fonte e não inventou números. O ganho de acerto depende da busca encontrar o trecho certo.
 
 ---
 
@@ -381,7 +412,10 @@ O conjunto de teste foi escrito antes do sistema. Ao conferir o gabarito nas fon
 - **Região da VM:** a VM está nos EUA (`northcentralus`), e não no Brasil como previa o ADR-009, por reaproveitar a máquina do Desafio 1. Como o sistema não armazena fotos nem dados de saúde, o impacto para a LGPD é pequeno.
 - **Reranker desligado em produção:** ganha 4 pontos de recall, mas não cabe no orçamento de latência da VM de 2 vCPUs.
 - **Agente de comparação descritivo:** compara os valores, mas não aplica os limites do ALTO EM. O gabarito das perguntas de comparação espera essa indicação.
-- **Modelo quantizado VNNI em CPU sem `avx512_vnni` (`#86`):** conferência na VM de staging confirmou `AMD EPYC 7763` (`SEM avx512_vnni` e `SEM avx512f`), onde `onnx/model_qint8_avx512_vnni.onnx` sofria deriva entre indexação em lote e consulta unitária; a troca para `onnx/model.onnx` (~1,1 GB, compatível com os `12 GB` de disco e `2,3 GiB` de RAM livres na VM) com registro de `embedding_file` nos metadados exige redeploy e reindexação (`FORCE_REINDEX=1`) na VM antes de consolidar as medições finais.
+- **Modelo quantizado VNNI em CPU sem `avx512_vnni` (#86, resolvido no #99):** a VM (`AMD EPYC 7763`, sem `avx512_vnni`) gerava vetores diferentes com o modelo quantizado. A base passou a usar `onnx/model.onnx`, registrado nos metadados da coleção, e foi reindexada na VM em 05/12. Os números de recall da §6.3 já são posteriores à correção.
+- **RAG abaixo do LLM puro em acerto (§6.5):** a busca ainda perde o trecho certo em parte das perguntas de normas e alergênicos. Próximo passo: melhorar a recuperação medindo só na validação e no cego, e incluir no benchmark perguntas C e D com dados confirmados, para medir o caminho real do cálculo.
+- **Correção parcial:** 40 das 50 perguntas corrigidas, uma repetição por configuração.
 - **Cobertura parcial da SBD e lacunas editoriais da TACO (R4):** a diretriz da SBD permanece como `pendente_conferencia` em `fontes_documentos` (`010_conferencia_fontes.sql`), com cobertura menor (`75` trechos na `v3`) que o Guia e as normas da ANVISA; já a TACO 4ª ed. não possui colunas de açúcares totais/adicionados e traz inconsistência editorial nos ácidos graxos do código `368` (*maminha grelhada*, mantido como `saturados_g = NULL` na migração `012`).
 - **Aplicação frontend e telemetria isolada do OCR (`PENDENTE`):** o pipeline CI/CD do frontend (`#81`) aguarda o código React/Vite (`#48`, `#59`) e o secret `AZURE_STATIC_WEB_APPS_API_TOKEN`; no backend, o retorno antecipado de `image_base64` (pré-confirmação do usuário) ainda não grava registro próprio em `metricas_requisicao` (`#7`).
+- `PENDENTE`: OCR (#18), conforme o que for entregue até 04/12.
 - **Aplicação (Carlos, `PENDENTE`):** a resposta do OCR (`ExtractedOCRData`) só traz nome do produto e valores por 100 g; alergênicos e avisos de consistência não são devolvidos, e o usuário os informa na confirmação. Além disso, a leitura da foto antes da confirmação não grava registro próprio em `metricas_requisicao` (#7).
