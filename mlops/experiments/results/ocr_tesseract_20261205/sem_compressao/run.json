@@ -1,0 +1,12 @@
+{
+  "experimento": "ocr_tesseract_sem_compressao_20261205",
+  "data_utc": "2026-12-05T12:36:00.774662+00:00",
+  "git_commit": "desconhecido",
+  "motor": "tesseract",
+  "tesseract_lang": "por+eng",
+  "compressao": null,
+  "gabarito": "/gab",
+  "n_fotos_gabarito": 19,
+  "n_fotos_lidas": 19,
+  "fotos_sem_arquivo": []
+}

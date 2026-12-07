@@ -301,8 +301,8 @@ O repositório opera com **8 workflows** declarados em `.github/workflows/` (`IM
 | 3 | Recall da recuperação (top 3) | ≥ 80% | **Abaixo:** cego 43,8%; teste 56,7%; validação 60,0% (v3, configuração da VM) | §6.3, #54, #75, #99 |
 | 4 | Recusa correta (fora do escopo) | ≥ 90% | **Atingida:** 100% (5/5) com RAG; LLM puro 60% (3/5) | §6.4, §6.5, #16 |
 | 5 | Ganho do verificador por LLM (C × B) | C só fica com ≥ +5 pontos de fidelidade e ≤ +3 s | **C rejeitado:** +5,7 s sobre B (limite 3 s) | §6.4, #16 |
-| 6 | Acerto da extração (OCR) | ≥ 85% dos campos | `PENDENTE` | #18, #24 |
-| 7 | Custo e tempo da extração | Comparativo Tesseract × PaddleOCR × Gemini | `PENDENTE` | #18, #24 |
+| 6 | Acerto da extração (OCR) | ≥ 85% dos campos | **6,6%** (Tesseract, 19 fotos, com a compressão do app); alergênicos: 13% encontrados. **Não atinge** | §6.6, #102 |
+| 7 | Custo e tempo da extração | Comparativo Tesseract × PaddleOCR × Gemini | Tesseract: **0,58 s** por foto (mediana), em CPU e sem custo por chamada. PaddleOCR não implementado e Gemini Vision não medido | §6.6, #24 |
 | 8 | Tempo de resposta | Mediana ≤ 10 s no 4G | **Atingida:** mediana 7,3 s (A) e 7,4 s (B), medida por banda larga, não 4G | §6.4, #16, #80 |
 | 9 | Chamadas ao LLM por resposta | Média ≤ 2 | **Atingida:** 0,88 (A e B); 1,88 (C) | §6.4, #16 |
 | 10 | Avaliação com usuários | Nota média ≥ 4 de 5 | `PENDENTE` | #34 |
@@ -358,7 +358,27 @@ Leitura:
 
 ### 6.6 Extração do rótulo (OCR)
 
-`PENDENTE` (#18, #24). Protocolo definido em `mlops/experiments/testset/protocolo_fotos.md`; métrica campo a campo, com destaque para o falso negativo de alergênico, que é o erro mais grave.
+**Como medimos.** 19 fotos de 9 produtos, tiradas pela equipe em condições variadas (boa, torta, reflexo, curva, pouca luz, borrada, cortada), seguindo `mlops/experiments/testset/protocolo_fotos.md`. O gabarito de cada foto foi digitado a partir do rótulo. Cada foto passou pelo mesmo caminho da API: compressão como no app (maior lado 1280 px, JPEG até 300 KB) e a função de OCR do backend (Tesseract 5.3.0, `por+eng`). O acerto é campo a campo, exigindo o valor exato, e o falso negativo de alergênico é destacado como o erro mais grave. Evidência: `mlops/experiments/results/ocr_tesseract_20261205/` (PR #102).
+
+| Medida | Com compressão do app (oficial) | Foto original |
+|---|---|---|
+| Acerto dos campos (meta ≥ 85%) | **6,6%** (13 de 197 valores) | 10,2% (20 de 197) |
+| Alergênicos encontrados | **13,0%** | 13,0% |
+| Tempo mediano por foto | **0,58 s** | 0,91 s |
+
+Por condição, com compressão: boa 11,8%, curva 9,1%, reflexo 9,1%, e 0% em borrada, cortada, torta e pouca luz.
+
+**Onde está o erro.** Verificamos, para cada valor do gabarito, se o número aparece em algum lugar do texto bruto lido pelo OCR:
+
+| | Com compressão | Original |
+|---|---|---|
+| Extraído certo | 6,6% | 10,2% |
+| Errado, mas o número aparece no texto (teto do erro do interpretador) | 7,6% | 8,6% |
+| **O número não aparece no texto do OCR** | **85,8%** | **81,2%** |
+
+A maior parte do erro está na **leitura da imagem**, não na interpretação do texto: fotos com a embalagem inteira em vez da tabela, tabelas em colunas, embalagens curvas e pouca luz. Há também erros de caractere que o interpretador propaga, como "4,8" lido como "48" e "(g)" lido como "(9)" e tomado como valor. Mesmo com um interpretador perfeito, o acerto ficaria abaixo de 20%.
+
+**Decisão (#24).** Nenhum motor medido chega perto da meta. O Tesseract fica como **pré-preenchimento opcional**, e a **confirmação obrigatória pelo usuário**, uma regra de segurança desde o início, é o que torna o fluxo confiável: os valores só entram na análise depois que a pessoa revisa e corrige. O PaddleOCR não foi implementado, e a reserva multimodal (Gemini Vision, prevista no ADR-002) não foi medida. Os dois ficam como trabalho futuro, junto com um guia de enquadramento da foto no app (recortar só a tabela), que ataca a causa principal. A amostra é pequena (19 fotos), mas a distância até a meta é grande demais para ser variação.
 
 ### 6.7 Avaliação com usuários
 
@@ -417,5 +437,5 @@ O conjunto de teste foi escrito antes do sistema. Ao conferir o gabarito nas fon
 - **Correção parcial:** 40 das 50 perguntas corrigidas, uma repetição por configuração.
 - **Cobertura parcial da SBD e lacunas editoriais da TACO (R4):** a diretriz da SBD permanece como `pendente_conferencia` em `fontes_documentos` (`010_conferencia_fontes.sql`), com cobertura menor (`75` trechos na `v3`) que o Guia e as normas da ANVISA; já a TACO 4ª ed. não possui colunas de açúcares totais/adicionados e traz inconsistência editorial nos ácidos graxos do código `368` (*maminha grelhada*, mantido como `saturados_g = NULL` na migração `012`).
 - **Aplicação frontend e telemetria isolada do OCR (`PENDENTE`):** o pipeline CI/CD do frontend (`#81`) aguarda o código React/Vite (`#48`, `#59`) e o secret `AZURE_STATIC_WEB_APPS_API_TOKEN`; no backend, o retorno antecipado de `image_base64` (pré-confirmação do usuário) ainda não grava registro próprio em `metricas_requisicao` (`#7`).
-- `PENDENTE`: OCR (#18), conforme o que for entregue até 04/12.
+- **OCR muito abaixo da meta:** o Tesseract acertou 6,6% dos campos e encontrou 13% dos alergênicos nas 19 fotos (§6.6). O fluxo depende da confirmação do usuário. PaddleOCR e Gemini Vision não foram medidos, e faltam fotos das faixas P01–P03 e P07–P09.
 - **Aplicação (Carlos, `PENDENTE`):** a resposta do OCR (`ExtractedOCRData`) só traz nome do produto e valores por 100 g; alergênicos e avisos de consistência não são devolvidos, e o usuário os informa na confirmação. Além disso, a leitura da foto antes da confirmação não grava registro próprio em `metricas_requisicao` (#7).

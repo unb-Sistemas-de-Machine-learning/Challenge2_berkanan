@@ -1,0 +1,1203 @@
+{
+  "meta_acerto_pct": 85.0,
+  "motores": {
+    "tesseract": {
+      "n_fotos_gabarito": 19,
+      "n_fotos_lidas": 19,
+      "acerto_campos_pct": 6.6,
+      "atinge_meta": false,
+      "acerto_por_campo_pct": {
+        "valor_energetico_kcal": 5.26,
+        "carboidratos_g": 5.26,
+        "acucares_totais_g": 5.26,
+        "acucares_adicionados_g": 0.0,
+        "proteinas_g": 5.26,
+        "gorduras_totais_g": 5.26,
+        "gorduras_saturadas_g": 5.26,
+        "gorduras_trans_g": 6.67,
+        "fibra_alimentar_g": 0.0,
+        "sodio_mg": 21.05,
+        "porcao_g": 10.53
+      },
+      "acerto_por_condicao_pct": {
+        "boa": 11.83,
+        "borrada": 0.0,
+        "cortada": 0.0,
+        "curva": 9.09,
+        "pouca_luz": 0.0,
+        "reflexo": 9.09,
+        "torta": 0.0
+      },
+      "alergicos_recall_pct": 13.04,
+      "fotos_com_falso_negativo_alergico": [
+        {
+          "foto_id": "P06_boa",
+          "faltou": [
+            "alergicos_contem:leite"
+          ]
+        },
+        {
+          "foto_id": "P06_cortada",
+          "faltou": [
+            "alergicos_contem:leite"
+          ]
+        },
+        {
+          "foto_id": "P13_boa",
+          "faltou": [
+            "alergicos_contem:leite"
+          ]
+        },
+        {
+          "foto_id": "P13_curva",
+          "faltou": [
+            "alergicos_contem:leite"
+          ]
+        },
+        {
+          "foto_id": "P14_boa",
+          "faltou": [
+            "alergicos_contem:ovos",
+            "alergicos_contem:trigo",
+            "alergicos_pode_conter:aveia",
+            "alergicos_pode_conter:centeio",
+            "alergicos_pode_conter:cevada",
+            "alergicos_pode_conter:soja",
+            "alergicos_pode_conter:triticale"
+          ]
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "faltou": [
+            "alergicos_contem:ovos",
+            "alergicos_contem:trigo",
+            "alergicos_pode_conter:aveia",
+            "alergicos_pode_conter:centeio",
+            "alergicos_pode_conter:cevada",
+            "alergicos_pode_conter:soja",
+            "alergicos_pode_conter:triticale"
+          ]
+        },
+        {
+          "foto_id": "P15_boa",
+          "faltou": [
+            "alergicos_pode_conter:soja"
+          ]
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "faltou": [
+            "alergicos_pode_conter:soja"
+          ]
+        }
+      ],
+      "tempo_mediano_ms": 582,
+      "erros": [
+        {
+          "foto_id": "P04_boa",
+          "campo": "valor_energetico_kcal",
+          "esperado": "41",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_boa",
+          "campo": "carboidratos_g",
+          "esperado": "4,8",
+          "lido": "48"
+        },
+        {
+          "foto_id": "P04_boa",
+          "campo": "acucares_totais_g",
+          "esperado": "4,8",
+          "lido": "48"
+        },
+        {
+          "foto_id": "P04_boa",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0",
+          "lido": "9"
+        },
+        {
+          "foto_id": "P04_boa",
+          "campo": "fibra_alimentar_g",
+          "esperado": "0",
+          "lido": "9"
+        },
+        {
+          "foto_id": "P04_boa",
+          "campo": "porcao_g",
+          "esperado": "100",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "valor_energetico_kcal",
+          "esperado": "41",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "carboidratos_g",
+          "esperado": "4,8",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "acucares_totais_g",
+          "esperado": "4,8",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "proteinas_g",
+          "esperado": "3,1",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "gorduras_totais_g",
+          "esperado": "1",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "0,7",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "fibra_alimentar_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "sodio_mg",
+          "esperado": "63",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_borrada",
+          "campo": "porcao_g",
+          "esperado": "100",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "valor_energetico_kcal",
+          "esperado": "41",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "carboidratos_g",
+          "esperado": "4,8",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "acucares_totais_g",
+          "esperado": "4,8",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "proteinas_g",
+          "esperado": "3,1",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "gorduras_totais_g",
+          "esperado": "1",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "0,7",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "fibra_alimentar_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "sodio_mg",
+          "esperado": "63",
+          "lido": ""
+        },
+        {
+          "foto_id": "P04_cortada",
+          "campo": "porcao_g",
+          "esperado": "100",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_boa",
+          "campo": "valor_energetico_kcal",
+          "esperado": "311",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_boa",
+          "campo": "carboidratos_g",
+          "esperado": "1",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_boa",
+          "campo": "acucares_totais_g",
+          "esperado": "1",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_boa",
+          "campo": "proteinas_g",
+          "esperado": "25",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_boa",
+          "campo": "gorduras_totais_g",
+          "esperado": "23",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_boa",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "13",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_boa",
+          "campo": "sodio_mg",
+          "esperado": "427",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_boa",
+          "campo": "porcao_g",
+          "esperado": "100",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_cortada",
+          "campo": "valor_energetico_kcal",
+          "esperado": "311",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_cortada",
+          "campo": "carboidratos_g",
+          "esperado": "1",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_cortada",
+          "campo": "acucares_totais_g",
+          "esperado": "1",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_cortada",
+          "campo": "proteinas_g",
+          "esperado": "25",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_cortada",
+          "campo": "gorduras_totais_g",
+          "esperado": "23",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_cortada",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "13",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_cortada",
+          "campo": "sodio_mg",
+          "esperado": "427",
+          "lido": ""
+        },
+        {
+          "foto_id": "P06_cortada",
+          "campo": "porcao_g",
+          "esperado": "100",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_boa",
+          "campo": "valor_energetico_kcal",
+          "esperado": "144",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_boa",
+          "campo": "carboidratos_g",
+          "esperado": "4,8",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_boa",
+          "campo": "acucares_totais_g",
+          "esperado": "4,8",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_boa",
+          "campo": "proteinas_g",
+          "esperado": "6,4",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_boa",
+          "campo": "gorduras_totais_g",
+          "esperado": "11",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_boa",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "6,6",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_boa",
+          "campo": "sodio_mg",
+          "esperado": "320",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_boa",
+          "campo": "porcao_g",
+          "esperado": "100",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_cortada",
+          "campo": "valor_energetico_kcal",
+          "esperado": "144",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_cortada",
+          "campo": "carboidratos_g",
+          "esperado": "4,8",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_cortada",
+          "campo": "acucares_totais_g",
+          "esperado": "4,8",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_cortada",
+          "campo": "proteinas_g",
+          "esperado": "6,4",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_cortada",
+          "campo": "gorduras_totais_g",
+          "esperado": "11",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_cortada",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "6,6",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_cortada",
+          "campo": "sodio_mg",
+          "esperado": "320",
+          "lido": ""
+        },
+        {
+          "foto_id": "P05_cortada",
+          "campo": "porcao_g",
+          "esperado": "100",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "valor_energetico_kcal",
+          "esperado": "52",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "carboidratos_g",
+          "esperado": "7.6",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "acucares_totais_g",
+          "esperado": "7.6",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "proteinas_g",
+          "esperado": "5.5",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "gorduras_totais_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "fibra_alimentar_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "sodio_mg",
+          "esperado": "65",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_boa",
+          "campo": "porcao_g",
+          "esperado": "160",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "valor_energetico_kcal",
+          "esperado": "52",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "carboidratos_g",
+          "esperado": "7.6",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "acucares_totais_g",
+          "esperado": "7.6",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "proteinas_g",
+          "esperado": "5.5",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "gorduras_totais_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "fibra_alimentar_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "sodio_mg",
+          "esperado": "65",
+          "lido": ""
+        },
+        {
+          "foto_id": "P10_torta",
+          "campo": "porcao_g",
+          "esperado": "160",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_boa",
+          "campo": "valor_energetico_kcal",
+          "esperado": "461",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_boa",
+          "campo": "carboidratos_g",
+          "esperado": "70",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_boa",
+          "campo": "acucares_totais_g",
+          "esperado": "37",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_boa",
+          "campo": "acucares_adicionados_g",
+          "esperado": "35",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_boa",
+          "campo": "proteinas_g",
+          "esperado": "4.7",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_boa",
+          "campo": "gorduras_totais_g",
+          "esperado": "18",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_boa",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "7.3",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_boa",
+          "campo": "gorduras_trans_g",
+          "esperado": "0.3",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_boa",
+          "campo": "fibra_alimentar_g",
+          "esperado": "1.9",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_boa",
+          "campo": "sodio_mg",
+          "esperado": "224",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_reflexo",
+          "campo": "valor_energetico_kcal",
+          "esperado": "461",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_reflexo",
+          "campo": "carboidratos_g",
+          "esperado": "70",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_reflexo",
+          "campo": "acucares_totais_g",
+          "esperado": "37",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_reflexo",
+          "campo": "acucares_adicionados_g",
+          "esperado": "35",
+          "lido": "4"
+        },
+        {
+          "foto_id": "P11_reflexo",
+          "campo": "proteinas_g",
+          "esperado": "4.7",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_reflexo",
+          "campo": "gorduras_totais_g",
+          "esperado": "18",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_reflexo",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "7.3",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_reflexo",
+          "campo": "gorduras_trans_g",
+          "esperado": "0.3",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_reflexo",
+          "campo": "fibra_alimentar_g",
+          "esperado": "1.9",
+          "lido": ""
+        },
+        {
+          "foto_id": "P11_reflexo",
+          "campo": "sodio_mg",
+          "esperado": "224",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_boa",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0",
+          "lido": "9"
+        },
+        {
+          "foto_id": "P12_boa",
+          "campo": "proteinas_g",
+          "esperado": "3.5",
+          "lido": "35"
+        },
+        {
+          "foto_id": "P12_boa",
+          "campo": "gorduras_totais_g",
+          "esperado": "3.3",
+          "lido": "35"
+        },
+        {
+          "foto_id": "P12_boa",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "2.1",
+          "lido": "9"
+        },
+        {
+          "foto_id": "P12_boa",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": "9"
+        },
+        {
+          "foto_id": "P12_boa",
+          "campo": "fibra_alimentar_g",
+          "esperado": "0",
+          "lido": "9"
+        },
+        {
+          "foto_id": "P12_boa",
+          "campo": "porcao_g",
+          "esperado": "200",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "valor_energetico_kcal",
+          "esperado": "62",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "carboidratos_g",
+          "esperado": "4.6",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "acucares_totais_g",
+          "esperado": "4.6",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "proteinas_g",
+          "esperado": "3.5",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "gorduras_totais_g",
+          "esperado": "3.3",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "2.1",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "fibra_alimentar_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "sodio_mg",
+          "esperado": "67",
+          "lido": ""
+        },
+        {
+          "foto_id": "P12_torta",
+          "campo": "porcao_g",
+          "esperado": "200",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_boa",
+          "campo": "valor_energetico_kcal",
+          "esperado": "310",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_boa",
+          "campo": "carboidratos_g",
+          "esperado": "52",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_boa",
+          "campo": "acucares_totais_g",
+          "esperado": "52",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_boa",
+          "campo": "acucares_adicionados_g",
+          "esperado": "40",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_boa",
+          "campo": "proteinas_g",
+          "esperado": "8.7",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_boa",
+          "campo": "gorduras_totais_g",
+          "esperado": "7.3",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_boa",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "3.7",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_boa",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_boa",
+          "campo": "fibra_alimentar_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_boa",
+          "campo": "porcao_g",
+          "esperado": "20",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_curva",
+          "campo": "valor_energetico_kcal",
+          "esperado": "310",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_curva",
+          "campo": "carboidratos_g",
+          "esperado": "52",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_curva",
+          "campo": "acucares_totais_g",
+          "esperado": "52",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_curva",
+          "campo": "acucares_adicionados_g",
+          "esperado": "40",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_curva",
+          "campo": "proteinas_g",
+          "esperado": "8.7",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_curva",
+          "campo": "gorduras_totais_g",
+          "esperado": "7.3",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_curva",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "3.7",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_curva",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_curva",
+          "campo": "fibra_alimentar_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P13_curva",
+          "campo": "porcao_g",
+          "esperado": "20",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "valor_energetico_kcal",
+          "esperado": "157",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "carboidratos_g",
+          "esperado": "33",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "acucares_totais_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "proteinas_g",
+          "esperado": "5.4",
+          "lido": "9"
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "gorduras_totais_g",
+          "esperado": "0.6",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "fibra_alimentar_g",
+          "esperado": "1.3",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "sodio_mg",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_boa",
+          "campo": "porcao_g",
+          "esperado": "80",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "valor_energetico_kcal",
+          "esperado": "157",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "carboidratos_g",
+          "esperado": "33",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "acucares_totais_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "proteinas_g",
+          "esperado": "5.4",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "gorduras_totais_g",
+          "esperado": "0.6",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "fibra_alimentar_g",
+          "esperado": "1.3",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "sodio_mg",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P14_pouca_luz",
+          "campo": "porcao_g",
+          "esperado": "80",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "valor_energetico_kcal",
+          "esperado": "36",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "carboidratos_g",
+          "esperado": "6.9",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "acucares_totais_g",
+          "esperado": "6.4",
+          "lido": "7"
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0.7",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "proteinas_g",
+          "esperado": "2",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "gorduras_totais_g",
+          "esperado": "0",
+          "lido": "9"
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "fibra_alimentar_g",
+          "esperado": "3.2",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "sodio_mg",
+          "esperado": "144",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_boa",
+          "campo": "porcao_g",
+          "esperado": "30",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "valor_energetico_kcal",
+          "esperado": "36",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "carboidratos_g",
+          "esperado": "6.9",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "acucares_totais_g",
+          "esperado": "6.4",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "acucares_adicionados_g",
+          "esperado": "0.7",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "proteinas_g",
+          "esperado": "2",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "gorduras_totais_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "gorduras_saturadas_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "gorduras_trans_g",
+          "esperado": "0",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "fibra_alimentar_g",
+          "esperado": "3.2",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "sodio_mg",
+          "esperado": "144",
+          "lido": ""
+        },
+        {
+          "foto_id": "P15_pouca_luz",
+          "campo": "porcao_g",
+          "esperado": "30",
+          "lido": ""
+        }
+      ]
+    }
+  }
+}
