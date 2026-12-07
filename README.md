@@ -17,7 +17,7 @@ Projeto acadêmico de Sistemas de Machine Learning e MLOps cujo objetivo é auxi
 
 > **Aviso acadêmico:** este sistema possui caráter exclusivamente informativo e educacional e **não substitui** orientação médica ou nutricional profissional. Nunca afirma que um produto é livre de alergênicos e exige sempre a conferência da embalagem física.
 
-**Aplicação no ar:** <https://berkanan-challenge-2.duckdns.org> (frontend e API no mesmo domínio, VM na Azure).
+**Aplicação no ar:** <https://challenge-2-berkanan.northcentralus.cloudapp.azure.com> (frontend e API no mesmo domínio HTTPS na VM Azure; `berkanan-challenge-2.duckdns.org` mantido em paralelo, migrado como secundário devido a bloqueio de categoria *Dynamic DNS* pelo FortiGuard).
 
 **Documentos finais:** [relatório final](docs/relatorio/relatorio_final.md) · [histórico do processo de ML](docs/processo/historico_ml.md) · [ADRs](docs/adr)
 

@@ -1,4 +1,11 @@
-{$API_DOMAIN} {
+{
+	# Desabilita HTTP/3 (UDP 443 não é publicado no Compose/NSG) para evitar falhas por cache de alt-svc.
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$API_DOMAIN}, {$API_DOMAIN_SECONDARY:berkanan-challenge-2.duckdns.org} {
 	encode gzip
 
 	# Proteção Mobile First (ADR-002): bloqueia payloads brutos excessivos na borda
@@ -8,6 +15,7 @@
 
 	# Cabeçalhos de segurança HTTP e privacidade
 	header {
+		Alt-Svc "clear"
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
