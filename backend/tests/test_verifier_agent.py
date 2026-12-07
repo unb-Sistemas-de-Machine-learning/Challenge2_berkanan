@@ -203,6 +203,40 @@ class TestVerifierAgent(unittest.TestCase):
         with patch.dict("os.environ", {"LLM_TIMEOUT_MS": "20000"}):
             self.assertEqual(verifier_agent._get_gemini_timeout_ms(), 20000)
 
+    @patch.dict("os.environ", {
+        "GEMINI_API_KEY": "test-api-key",
+        "LLM_MODEL": "gemini-3.8-flash",
+        "MAX_LLM_CALLS_PER_RESPONSE": "2",
+    })
+    @patch("verifier_agent._fallback_gemini_client")
+    @patch("verifier_agent._gemini_client")
+    def test_llm_verifier_primary_failure_uses_fallback_client(
+        self,
+        gemini_client,
+        fallback_gemini_client,
+    ):
+        primary_client = Mock()
+        primary_client.models.generate_content.side_effect = RuntimeError(
+            "503 UNAVAILABLE"
+        )
+        fallback_client = Mock()
+        fallback_client.models.generate_content.return_value.text = "SIM"
+        gemini_client.return_value = primary_client
+        fallback_gemini_client.return_value = (fallback_client, "gemini-3.5-flash-lite")
+
+        state = dict(self.state)
+        state["llm_calls"] = 0
+
+        result = verifier_agent_llm_node(state)
+
+        fallback_client.models.generate_content.assert_called_once()
+        self.assertEqual(
+            fallback_client.models.generate_content.call_args.kwargs["model"],
+            "gemini-3.5-flash-lite",
+        )
+        self.assertTrue(result["verification_passed"])
+        self.assertEqual(result["llm_calls"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

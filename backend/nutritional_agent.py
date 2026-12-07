@@ -66,6 +66,40 @@ def _get_gemini_model() -> Any | None:
         return None
 
 
+def _is_valid_api_key(value: str | None) -> bool:
+    cleaned = (value or "").strip()
+    return bool(cleaned and not cleaned.startswith(("replace_with", "CHANGE_ME")))
+
+
+def _get_fallback_gemini_client() -> tuple[Any, str] | tuple[None, None]:
+    primary_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    fallback_key = (os.getenv("FALLBACK_API_KEY") or "").strip()
+    primary_model = os.getenv("LLM_MODEL", "").strip()
+    fallback_model = os.getenv("LLM_FALLBACK_MODEL", "").strip()
+
+    if not fallback_model or fallback_model == "not_configured":
+        fallback_model = primary_model
+
+    if not _is_valid_api_key(fallback_key) or not fallback_model or fallback_model == "not_configured":
+        return None, None
+
+    if fallback_key == primary_key and fallback_model == primary_model:
+        return None, None
+
+    try:
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(
+            api_key=fallback_key,
+            http_options=types.HttpOptions(timeout=_get_gemini_timeout_ms()),
+        )
+        return client, fallback_model
+    except Exception as exc:
+        logger.warning("Gemini fallback indisponível: %s", exc)
+        return None, None
+
+
 def _get_llm_call_limit() -> int:
     try:
         limit = int(os.getenv("MAX_LLM_CALLS_PER_RESPONSE", "2"))
@@ -491,11 +525,26 @@ Responda apenas JSON válido com:
 - warnings: lista de avisos
 """
             try:
+                primary_model = os.getenv("LLM_MODEL", "").strip()
                 gemini_started_at = time.perf_counter()
-                response = model.models.generate_content(
-                    model=os.getenv("LLM_MODEL", "").strip(),
-                    contents=prompt,
-                )
+                try:
+                    response = model.models.generate_content(
+                        model=primary_model,
+                        contents=prompt,
+                    )
+                except Exception as primary_exc:
+                    fallback_client, fallback_model = _get_fallback_gemini_client()
+                    if fallback_client is None or not fallback_model:
+                        raise
+                    logger.warning(
+                        "Falha na chamada primária Gemini (%s); tentando fallback com modelo %s.",
+                        primary_exc,
+                        fallback_model,
+                    )
+                    response = fallback_client.models.generate_content(
+                        model=fallback_model,
+                        contents=prompt,
+                    )
                 gemini_elapsed_ms = int((time.perf_counter() - gemini_started_at) * 1000)
                 print(f"-> Gemini: chamada concluida em {gemini_elapsed_ms} ms")
                 texto_limpo = (response.text or "").strip()
