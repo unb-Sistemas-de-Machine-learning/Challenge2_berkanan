@@ -61,33 +61,190 @@ Cada termo da pergunta virou uma métrica de avaliação (seção 6): **"confiá
 
 ## 2. Arquitetura e decisões
 
-> `A ESCREVER` — **João (R1/R2).** Visão geral do fluxo (foto → OCR → confirmação → coordenador por regras → agentes → verificador → resposta), com um diagrama. Para cada ADR, uma linha com a decisão, a alternativa descartada e o que mudou durante o projeto:
->
-> | ADR | Tema |
-> |---|---|
-> | ADR-001 | Armazenamento híbrido e fontes de conhecimento |
-> | ADR-002 | Extração de rótulos nutricionais |
-> | ADR-003 | Backend centralizado |
-> | ADR-004 | Orquestração dos agentes e contrato da API |
-> | ADR-005 | Estratégia de verificação das respostas |
-> | ADR-006 | Versionamento e ciclo de vida MLOps |
-> | ADR-007 | Integração e entrega contínuas |
-> | ADR-008 | Monitoramento e observabilidade |
-> | ADR-009 | Implantação na Azure para validação Mobile First |
->
-> Incluir a virada de 11/11 (o LLM deixa de ser o centro: OCR e regras primeiro, LLM só para explicar com fonte) e a decisão do Anexo XVI (#21, opção A).
+### 2.1. Visão geral da arquitetura
 
----
+A arquitetura do projeto foi desenvolvida para priorizar a confiabilidade dos dados nutricionais e a rastreabilidade das respostas. O backend é centralizado em Python e FastAPI, com orquestração por LangGraph e um coordenador baseado em regras. O sistema possui dois caminhos principais de entrada: a análise de rótulos por imagem e as perguntas enviadas diretamente em texto.
+
+Na análise por imagem, o fluxo começa com o envio da foto do rótulo, passa pelo pré-processamento, OCR, extração e confirmação dos dados pelo usuário. Após a confirmação, o coordenador direciona a requisição ao agente correspondente.
+
+Nas perguntas em texto (`qa`), a mensagem segue diretamente do aplicativo para o backend, sem passar pelo OCR. Esse caminho foi o mais utilizado nos benchmarks do projeto.
+
+O processamento combina regras determinísticas, PostgreSQL para dados estruturados e ChromaDB para recuperação de documentos utilizados pelo RAG. O LLM é utilizado na elaboração de explicações fundamentadas, e não para calcular ou inventar valores nutricionais.
+
+**Fluxo geral:**
+
+```mermaid id="bw1usj"
+flowchart TD
+    A[Usuário envia foto do rótulo] --> B[Pré-processamento da imagem com Pillow]
+    B --> C[OCR com Tesseract]
+    C --> D[Extração e validação dos campos]
+    D --> E[Confirmação obrigatória pelo usuário]
+    E --> F[Backend FastAPI]
+
+    X[Usuário envia pergunta em texto - QA] --> F
+
+    F --> G[Coordenador por regras - LangGraph]
+
+    G --> H[Agente nutricional]
+    G --> K[Agente de comparação]
+
+    H --> I[Regras determinísticas e PostgreSQL]
+    H --> J[Recuperação de documentos - RAG]
+    J --> M[ChromaDB]
+    I --> L[Contexto nutricional estruturado]
+    M --> N[Contexto documental]
+    L --> O[LLM para explicação fundamentada]
+    N --> O
+    O --> P[Verificador por regras]
+    P --> Q[Resposta ao usuário]
+
+    K --> R[Comparação direta dos valores recebidos]
+    R --> Q
+```
+
+O diagrama representa os fluxos principais. O agente de comparação recebe os valores em `comparison_data` e realiza a comparação diretamente, sem consultar PostgreSQL ou ChromaDB e sem passar pelo LLM. Já o agente nutricional pode consultar os dados estruturados e recuperar documentos por RAG para fundamentar suas explicações.
+
+No processamento de imagens, o pré-processamento é feito com **Pillow**, incluindo conversão para tons de cinza e autocontraste. Em seguida, o Tesseract realiza o OCR. A confirmação dos campos pelo usuário é obrigatória, independentemente do resultado da extração automática.
+
+### 2.2. Evolução arquitetural: a virada de 11/11
+
+Um dos principais pontos de mudança do projeto ocorreu em **11 de novembro**, quando a abordagem deixou de colocar o LLM no centro do processamento.
+
+A arquitetura passou a priorizar:
+
+- **OCR e confirmação humana:** a imagem é processada para sugerir os campos nutricionais, mas os dados precisam ser confirmados pelo usuário.
+- **Regras determinísticas:** cálculos, limites nutricionais e classificações são realizados por código, evitando depender de respostas probabilísticas do modelo.
+- **Dados estruturados:** PostgreSQL é a fonte dos valores nutricionais e limites utilizados nos cálculos.
+- **RAG:** ChromaDB recupera trechos de documentos oficiais para dar sustentação às explicações.
+- **LLM:** utilizado para transformar os dados e as evidências recuperadas em explicações compreensíveis, sem substituir as regras ou criar valores.
+- **Verificação:** as respostas do agente nutricional passam pelo verificador por regras, escolhido após a avaliação comparativa das alternativas.
+
+Essa mudança tornou a arquitetura mais previsível e auditável, separando o que precisa ser calculado deterministicamente daquilo que pode ser explicado por linguagem natural.
+
+### 2.3. Tratamento do Anexo XVI da IN 75/2020
+
+A implementação do Anexo XVI foi uma evolução importante das regras de rotulagem, relacionada à issue #21 e à PR #45.
+
+Foi adotada a **opção A**, na qual a categoria do produto é selecionada pelo usuário durante a confirmação dos dados, em vez de ser inferida automaticamente pelo OCR.
+
+A decisão considera que determinadas categorias possuem regras específicas para a aplicação da lupa nutricional:
+
+- Para categorias em que a lupa é vedada, o sistema não deve indicar um selo ALTO EM, mesmo quando os valores ultrapassam os limites do Anexo XV.
+- Para categorias condicionais, a classificação considera as condições previstas no Anexo XVI.
+- Os valores nutricionais continuam sendo apresentados e comparados com os limites do Anexo XV, mas a comparação não deve gerar uma indicação incorreta de selo.
+- Quando a categoria é inválida, o sistema utiliza a categoria geral (`outro`) e apresenta um aviso. Quando não é informada, mantém a regra geral sem emitir esse aviso.
+
+A alternativa de ignorar as exceções do Anexo XVI foi descartada porque poderia produzir classificações incorretas para categorias como queijos, leite, azeite e sal.
+
+As issues #50 e #51 e a PR #84 deram continuidade a esse trabalho, incluindo tratamento de categorias inválidas e testes para os diferentes cenários.
+
+### 2.4. ADRs: decisões, alternativas e evolução
+
+A tabela apresenta as principais decisões arquiteturais, as alternativas evitadas e o que evoluiu durante o desenvolvimento.
+
+| ADR | Decisão arquitetural | Alternativa descartada ou evitada | Evolução durante o projeto |
+|---|---|---|---|
+| **ADR-001 — Armazenamento híbrido e fontes de conhecimento** | Utilizar PostgreSQL para dados estruturados e ChromaDB para documentos recuperados por RAG. | Concentrar dados estruturados e documentos vetoriais em uma única solução. | A base de conhecimento evoluiu até `base_conhecimento_v3`, com fontes oficiais e versionamento da ingestão. |
+| **ADR-002 — Extração de rótulos nutricionais** | Utilizar pré-processamento com Pillow e Tesseract para pré-preencher os campos extraídos da imagem, mantendo a confirmação obrigatória pelo usuário. | Tornar o OCR responsável pela confirmação dos dados ou depender exclusivamente de extração automática. | O benchmark de 05/12, com 19 fotos, registrou **6,6% de acerto dos campos pelo Tesseract**. O PaddleOCR não foi implementado. A decisão é manter o Tesseract como pré-preenchimento opcional, com confirmação humana obrigatória. O uso de Gemini Vision fica como trabalho futuro. |
+| **ADR-003 — Backend centralizado** | Centralizar o processamento em Python com FastAPI, deixando o cliente responsável principalmente pela captura e apresentação das informações. | Transferir o processamento pesado e as regras de negócio para o aplicativo cliente. | O backend concentrou a validação, a orquestração, a execução dos agentes e o acesso às bases de dados. |
+| **ADR-004 — Orquestração dos agentes e contrato da API** | Utilizar LangGraph com coordenador baseado em regras para direcionar as requisições aos agentes. | Utilizar o LLM para decidir o fluxo de execução. | Foram definidos os fluxos `ocr_analysis`, `comparison` e `qa`, além dos modos de verificação `rules` e `llm` e do limite de chamadas ao modelo por resposta. |
+| **ADR-005 — Estratégia de verificação das respostas** | Adotar o verificador por regras (B). | Utilizar o verificador por LLM (C) como alternativa final. | As duas abordagens foram implementadas e medidas em 05/12: o C ficou **5,7 s mais lento que o B**, acima do limite de 3 s, e foi rejeitado (§6.4). Portanto, foi mantido o verificador por regras. |
+| **ADR-006 — Versionamento e ciclo de vida MLOps** | Versionar modelos, prompts, configurações de inferência, base de conhecimento, embeddings e parâmetros de recuperação. | Manter experimentos e configurações sem rastreabilidade ou introduzir infraestrutura adicional desnecessária. | A base `base_conhecimento_v3` utiliza `intfloat/multilingual-e5-base`, com trechos de 800 caracteres e sobreposição de 150. O modelo de embeddings é utilizado sem quantização (#99). Os prompts também são versionados, com evolução de `v1.0` para `v1.1` (#94), e há um mecanismo de proteção de imutabilidade (#69). |
+| **ADR-007 — Integração e entrega contínuas** | Utilizar GitHub Actions para automatizar verificações, testes e etapas de integração e entrega. | Depender exclusivamente de validações manuais antes da integração. | O fluxo de CI passou a apoiar a validação das alterações e a proteção da branch principal. |
+| **ADR-008 — Monitoramento e observabilidade** | Registrar métricas de requisição, latência, chamadas ao LLM, falhas de OCR e informações de execução no PostgreSQL. | Adotar uma infraestrutura de monitoramento mais complexa sem necessidade para o escopo do projeto. | A tabela `metricas_requisicao` registra informações operacionais sem armazenar fotos ou dados de saúde, em atenção à LGPD. Prometheus não foi utilizado. |
+| **ADR-009 — Implantação híbrida enxuta na Azure** | Utilizar uma VM Linux na Azure com Docker Compose para backend, PostgreSQL e ChromaDB, com frontend servido pelo Caddy na mesma VM e no mesmo domínio. | Adotar Kubernetes ou armazenamento em compartilhamento de rede inadequado à persistência do ChromaDB. | Aprovado, com as divergências da seção abaixo. |
+
+### 2.5. Síntese das decisões e situação atual
+
+A arquitetura consolidada segue alguns princípios:
+
+1. **Separação entre cálculo e explicação:** valores nutricionais, limites e classificações são determinados por regras e dados estruturados; o LLM não substitui esses cálculos.
+2. **Confirmação humana:** a extração por OCR é apenas um pré-preenchimento. O usuário precisa confirmar os dados antes da análise.
+3. **Persistência especializada:** PostgreSQL armazena dados estruturados e ChromaDB mantém os documentos utilizados na recuperação por RAG.
+4. **Orquestração determinística:** o coordenador seleciona o agente conforme o tipo de requisição, sem delegar essa decisão ao LLM.
+5. **Comparação independente:** o agente de comparação utiliza diretamente os valores recebidos, sem RAG, consulta ao banco ou chamada ao LLM.
+6. **Verificação por regras:** os verificadores por regras e por LLM foram implementados e avaliados em 05/12. O verificador C apresentou latência 5,7 segundos superior à do B, ultrapassando o limite de 3 segundos definido no ADR-005. Por isso, o verificador por LLM foi rejeitado e a abordagem por regras foi mantida.
+7. **Versionamento e rastreabilidade:** a base `base_conhecimento_v3`, os embeddings, os parâmetros de fragmentação e os prompts possuem configurações definidas e versionadas.
+8. **Implantação validada:** a infraestrutura foi aprovada e está implantada na Azure, com frontend e backend servidos pelo Caddy na mesma VM e domínio, com HTTPS.
+
+Entre os pontos que permanecem como evolução futura está a avaliação de alternativas mais eficazes para extração automática, como Gemini Vision. As decisões de verificação, versionamento da base e implantação já possuem definições e resultados registrados.
+
+### 2.6. Implementação final do ADR-009 (06/12)
+
+O ADR-009 foi aprovado em **06/12 por R2 e R3**. A implementação final apresenta algumas diferenças em relação à proposta inicial do documento:
+
+- **Região Azure:** `northcentralus`.
+- **Hospedagem do frontend:** o frontend é servido pelo Caddy na mesma VM e no mesmo domínio do backend, conforme a PR #106, seguindo o plano B previsto no ADR.
+- **Backend e serviços de dados:** permanecem na VM Linux, com Docker Compose, incluindo FastAPI, PostgreSQL e ChromaDB.
+- **Acesso seguro:** ambiente disponibilizado com HTTPS desde 01/12, conforme a PR #80.
+- **Validação da proposta:** o aval de R3 foi registrado na PR #46, em 25/11; a aprovação final por R2 e R3 ocorreu em 06/12.
+
+**Pontos operacionais ainda a confirmar:**
+
+- **Desligamento automático às 23h:** confirmar se o agendamento foi suspenso durante o período de apresentação. Até essa confirmação, o estado deve ser registrado como *a confirmar*.
+- **Grupo de recursos Azure:** há uma divergência entre as referências de orçamento e do comando `az group delete`, que indicam `rg-berkanan-staging`, e a VM, que aparece no grupo `berkanan`. O grupo de recursos correto para as operações de gerenciamento e eventual exclusão deve ser confirmado antes de executar qualquer comando destrutivo.
 
 ## 3. Dados e fontes
 
-> `A ESCREVER` — **Davi (R4).** Fontes oficiais usadas e por quê; carga da TACO (597 alimentos, regra de valor ausente ≠ 0) e dos limites da IN 75; evolução da base de conhecimento (v1 → v2 → v3: extração do HTML oficial, modelo de embeddings, tamanho do trecho); checagens de consistência (#23, #55) e o caso da linha 368 da TACO, em que o erro está na própria tabela oficial; regras de extração do OCR.
+### 3.1 Fontes oficiais e governança relacional (`IMPLEMENTADO`; SBD `PENDENTE` de conferência integral)
+
+Todas as fontes textuais e normativas possuem registro rastreável em `fontes_documentos` ([`migrations/001_fontes.sql`](../../migrations/001_fontes.sql), `005`, `006`, `009` PR #29, `010` PR #32 e `011` PR #38), com link oficial, data de download, verificação de disponibilidade e dupla conferência contra o documento original (`chk_fontes_conferido_completo`):
+
+| Fonte oficial (`fontes_documentos`) | Órgão | Uso no sistema | Status e trechos na `v3` |
+|---|---|---|---|
+| Guia Alimentar para a População Brasileira (2ª ed., 2014) | Ministério da Saúde | Grau de processamento (NOVA) e orientação alimentar geral | `conferido` (`341` trechos) |
+| RDC 429/2020 | ANVISA | Regras da tabela nutricional obrigatória, porção, %VD e lupa frontal | `conferido` (`97` trechos — HTML DOU) |
+| IN 75/2020 | ANVISA | Limites de corte do "ALTO EM" (Anexo XV), arredondamento e exceções (Anexo XVI) | `conferido` (`178` trechos — HTML DOU) |
+| TACO (4ª ed. revisada e ampliada, 2011) | NEPA/UNICAMP | Referência estruturada por 100 g em `taco_alimentos` (`597` alimentos) | `conferido` (PostgreSQL) |
+| *Guideline: Sugars intake for adults and children* (2015) | OMS | Recomendação diária de açúcares livres (< 10% e < 5% da energia) | `conferido` (`228` trechos) |
+| *Guideline: Sodium intake for adults and children* (2012) | OMS | Limite diário de sódio (< 2 g/dia / < 5 g de sal) e hipertensão | `conferido` (`206` trechos) |
+| RDC 727/2022 | ANVISA | Declarações `"ALÉRGICOS: CONTÉM / PODE CONTER"` e `"CONTÉM LACTOSE"` (> 100 mg/100 g ou ml), substituindo as revogadas RDC 26/2015 e RDC 136/2017 (#20, PR #38) | `conferido` (`78` trechos — HTML DOU) |
+| Lei 10.674/2003 | Planalto | Obrigatoriedade de `"contém Glúten"` ou `"não contém Glúten"` (#20, PR #38) | `conferido` (`5` trechos — HTML Planalto) |
+| Diretrizes da Sociedade Brasileira de Diabetes (SBD) | SBD | Terapia nutricional de referência em diabetes tipo 2 | `pendente_conferencia` (`75` trechos; link verificado) |
+
+### 3.2 Dados estruturados: TACO, limites da IN 75 e consistência (`IMPLEMENTADO`)
+
+- **Carga determinística da TACO ([`migrations/002_taco_limites.sql`](../../migrations/002_taco_limites.sql) e [`007_carga_taco.sql`](../../migrations/007_carga_taco.sql)):** **597 alimentos** padronizados por 100 g, extraídos do PDF oficial por coordenadas 2D (`pdftotext -bbox`) unindo a Tabela 1 (composição centesimal e sódio) e a Tabela 2 (gorduras saturadas) pelo código do alimento. **Regra estrita de ausência (`NULL` ≠ `0`):** marcações `"NA"` (não aplicável), `"Tr"` (traços), `"*"` e células vazias são gravadas como `NULL`, nunca convertidas em `0.00`.
+- **Limites da IN 75/2020 e exceções do Anexo XVI ([`migrations/008_limites_in75.sql`](../../migrations/008_limites_in75.sql), [`backend/rotulagem.py`](../../backend/rotulagem.py), PR #31 e PR #45):** `limites_rotulagem` armazena os 6 limites literais do Anexo XV por 100 g / 100 ml (`açúcares adicionados`: `15 g` sólido / `7,5 g` líquido; `gorduras saturadas`: `6 g` / `3 g`; `sódio`: `600 mg` / `300 mg`) acompanhados da transcrição normativa, enquanto `rotulagem.py` aplica também as vedações e exceções condicionais do Anexo XVI (#21).
+- **Checagens de consistência e o erro editorial da linha 368 da TACO (#23, #55, PR #76, [`migrations/012_consistencia_taco.sql`](../../migrations/012_consistencia_taco.sql)):** ao ativar no banco as restrições aprovadas na `#23` (`saturados_g <= lipidios_g` e `carboidrato_g + proteina_g + lipidios_g <= 100`), o código `368` (*"Carne, bovina, maminha, grelhada"*) acusou `lipidios_g = 2,4 g` contra `saturados_g = 9,7 g`. A conferência direta no PDF oficial da TACO 4ª ed. confirmou que não houve erro nem deslocamento na extração (vizinhos `364`–`373` íntegros): a Tabela 1 (pág. 48) trazia composição centesimal internamente coerente (`umidade 65,3 g + proteína 30,7 g + lipídios 2,4 g + cinzas 1,4 g = 99,8 g/100 g`; Atwater `144,4 kcal ≈ 153 kcal`), enquanto a Tabela 2 (pág. 82) publicou `9,7 g` de saturados (`17,6 g` de ácidos graxos totais). Sem editar a `007` e sem inventar valor, a migração `012` ajustou `saturados_g = NULL` no código `368` antes de criar os `CHECK`s. Já em `produtos_lidos` (`003_cache.sql`), as restrições extras permaneceram desativadas no banco para não quebrar requisições com dados confirmados pelo usuário.
+
+### 3.3 Evolução da base vetorial no ChromaDB: `v1 → v2 → v3` (`IMPLEMENTADO`)
+
+| Coleção | Extração e segmentação | Modelo de embeddings | O que motivou a evolução e resultado |
+|---|---|---|---|
+| `base_conhecimento_v1` (#6) | `811` trechos (`500` chars) extraídos de PDF | Padrão implícito do ChromaDB (`all-MiniLM-L6-v2`, inglês) | Quebra da tabela do Anexo XV no PDF e modelo em inglês levaram o Recall@3 a **13,3%** no teste |
+| `base_conhecimento_v2` (#27, PR #38, PR #41) | `1.947` trechos (`500/100` chars); normas reextraídas do **HTML oficial do DOU/Planalto** + RDC 727 e Lei 10.674 | `paraphrase-multilingual-MiniLM-L12-v2` (`128` tokens) | Tabela do Anexo XV preservada íntegra; após remover regras contaminadas pelo teste (PR #41), obteve **53,3%** no teste, mas caiu para **28,0%** na validação |
+| `base_conhecimento_v3` (#54, PR #75, PR #99, [`scripts/ingest_chroma.py`](../../scripts/ingest_chroma.py)) | **`1.208` trechos contextuais (`800/150` chars)** repetindo cabeçalho de seção/anexo nas continuações | `intfloat/multilingual-e5-base` (`512` tokens, `onnx/model.onnx`, prefixos `query:` / `passage:`) | Fusão RRF (`Dense + Okapi BM25/IDF`), roteamento genérico por tema revisado e glossário PT→EN para a OMS; na configuração oficial da VM sem quantização nem reranker (#99), atingiu **60,0%** na validação, **56,7%** no teste e **43,8%** no conjunto cego (B `0%`, PR #78 e §6.3) |
+
+Na auditoria de execução em CPUs sem instrução `avx512_vnni` (`AMD Ryzen 5 5500U` e `AMD EPYC 7763` da VM Azure, #86), identificou-se que o artefato quantizado `onnx/model_qint8_avx512_vnni.onnx` (que havia alcançado `64,0%` sem reranker e `68,0%` com cross-encoder na validação em CPU com VNNI) sofria deriva entre lotes de 64 (ingestão) e consultas unitárias em máquinas sem VNNI (similaridade `0,92`–`0,98`), derrubando o recall para `36%`. Em [`backend/chroma_client.py`](../../backend/chroma_client.py) (PR #99), fixou-se `onnx/model.onnx` sem quantização (similaridade `1,000` isolado × lote) e o registro de `embedding_file` nos metadados da coleção.
+
+### 3.4 Regras determinísticas de extração e validação do OCR (`IMPLEMENTADO`)
+
+O módulo [`backend/ocr_extraction.py`](../../backend/ocr_extraction.py) (#8, PR #39 e PR #76) processa a saída textual do OCR segundo os contratos da RDC 429/2020, da RDC 727/2022 e de `mlops/experiments/testset/protocolo_fotos.md`:
+
+- **Extração estruturada e ausência ≠ zero:** expressões regulares extraem os 10 nutrientes obrigatórios na coluna por 100 g/100 ml (ou normalizam a partir da porção quando apenas esta é legível) e normalizam `"ALÉRGICOS: CONTÉM"` e `"PODE CONTER"` em listas padronizadas separadas por `;` (sem jamais inferir `"livre de alergênicos"`). Campos não encontrados permanecem `None` / `""` em `leituras.csv`, nunca `0` (convertendo para `0.0` apenas `"0"`, `"zero"` e `"não contém quantidade significativa"`).
+- **Consistência ativa como aviso não bloqueante (#23, #55, PR #76):** quatro regras rodam por padrão sinalizando `consistency_errors` com `requires_user_confirmation=True`, sem bloquear a confirmação manual: (1–2) `acucares_adicionados <= acucares_totais <= carboidratos`; (3) `gorduras_saturadas + gorduras_trans <= gorduras_totais + 0,5 g` (folga para arredondamento e quantidades não significativas declaradas como `"0"` nos Anexos III e IV da IN 75/2020); e (4) balanço energético de Atwater (`4×carb + 4×prot + 9×gord`, tolerância `±25%` ou `±25 kcal`).
+
+A avaliação empírica da extração sobre o conjunto de fotos reais (benchmark do OCR, PR #102) está detalhada na seção 6.6.
 
 ---
 
 ## 4. Aplicação
 
-> `A ESCREVER` — **Carlos (R5).** API (`POST /api/analyze`, contrato com `confirmed_data` e `comparison_data`, #72); agente nutricional (RAG + classificação determinística); verificador por LLM (configuração C); integração do OCR; app web Mobile First (telas, confirmação dos dados lidos, compressão da foto no celular). Prints das telas.
+**API (`IMPLEMENTADO`).** `POST /api/analyze` atende quatro tipos de pedido: pergunta em texto (`request_type: "qa"`), leitura de foto para pré-preenchimento (`"ocr_analysis"` com `image_base64`), análise de dados confirmados pelo usuário (`confirmed_data`) e comparação de dois produtos na mesma base (`"comparison"` com `comparison_data`). O contrato de `confirmed_data` e `comparison_data` está em #72. A resposta devolve `llm_calls` (#13, #40) e a configuração usada: `verifier_mode` e `modo_execucao` (`rag` ou `llm_puro`, #87), que também vão para a telemetria.
+
+**Agente nutricional (`IMPLEMENTADO`).** Responde a partir do RAG, com as fontes recuperadas listadas na resposta. A classificação ALTO EM (IN 75/2020, Anexos XV e XVI) é calculada por código; o LLM apenas redige a explicação. A correção que não incluía a pergunta do usuário no prompt está em #92 (PR #94) e no prompt versionado `nutritional_agent_v1.1.yaml`. Sem fonte suficiente, a resposta diz "não há evidência suficiente". Pedidos fora do escopo (diagnóstico, dieta individual, dose de medicamento, marca) são recusados com encaminhamento a profissional.
+
+**Verificador por LLM, configuração C (`IMPLEMENTADO`, `NÃO ADOTADO`).** Está no código, mas não é a configuração de produção: na rodada de 05/12 ficou acima do verificador por regras (B). Detalhes em §6.4.
+
+**OCR na API (`IMPLEMENTADO`).** A foto só pré-preenche o formulário de confirmação. Nenhuma análise ocorre sem a confirmação do usuário.
+
+**App web Mobile First (`IMPLEMENTADO`, #95 e #104).** Telas de pergunta, comparação, rótulo (foto ou digitação) e resultado com fontes. A foto é comprimida no próprio celular (maior lado até 1280 px, JPEG de até 300 KB). Se a leitura vier vazia, o app avisa; depois de toda leitura, pede conferência dos valores. A publicação na VM pelo Caddy (#106) está `IMPLEMENTADO` até confirmação de que está na `main`.
+
+![Figura 1 — Início: perfil de saúde e três caminhos](images/img_1.png)
+![Figura 2 — Confirmação dos dados lidos do rótulo](images/img_2.png)
+![Figura 3 — Comparação de dois produtos](images/img_3.png)
+![Figura 4 — Pergunta ao sistema, com resposta e fontes](images/img_4.png)
 
 ---
 
@@ -139,15 +296,15 @@ O repositório opera com **8 workflows** declarados em `.github/workflows/` (`IM
 
 | # | Métrica | Meta | Resultado | Evidência |
 |---|---|---|---|---|
-| 1 | Acerto das respostas (RAG × LLM puro) | RAG ≥ 15 pontos acima do LLM puro | `PENDENTE` | #17 (depende do #53) |
-| 2 | Fidelidade às fontes | ≥ 90% | `PENDENTE` | #16 |
-| 3 | Recall da recuperação (top 3) | ≥ 80% | Validação: 28% (v2) → 64% (v3, configuração da VM). Teste e conjunto cego: `PENDENTE` | §6.3, #54, #75 |
-| 4 | Recusa correta (fora do escopo) | ≥ 90% | `PENDENTE` | #16 |
-| 5 | Ganho do verificador por LLM (C × B) | C só fica com ≥ +5 pontos de fidelidade e ≤ +3 s | `PENDENTE` | #16 |
+| 1 | Acerto das respostas (RAG × LLM puro) | RAG ≥ 15 pontos acima do LLM puro | **Não atingida:** RAG 55,0% × LLM puro 75,0% (−20 pontos), em 40 perguntas | §6.5, #17 |
+| 2 | Fidelidade às fontes | ≥ 90% | **Abaixo:** 83,1% (A) e 78,1% (B); o LLM puro não cita fonte | §6.4, #16 |
+| 3 | Recall da recuperação (top 3) | ≥ 80% | **Abaixo:** cego 43,8%; teste 56,7%; validação 60,0% (v3, configuração da VM) | §6.3, #54, #75, #99 |
+| 4 | Recusa correta (fora do escopo) | ≥ 90% | **Atingida:** 100% (5/5) com RAG; LLM puro 60% (3/5) | §6.4, §6.5, #16 |
+| 5 | Ganho do verificador por LLM (C × B) | C só fica com ≥ +5 pontos de fidelidade e ≤ +3 s | **C rejeitado:** +5,7 s sobre B (limite 3 s) | §6.4, #16 |
 | 6 | Acerto da extração (OCR) | ≥ 85% dos campos | **6,6%** (Tesseract, 19 fotos, com a compressão do app); alergênicos: 13% encontrados. **Não atinge** | §6.6, #102 |
 | 7 | Custo e tempo da extração | Comparativo Tesseract × PaddleOCR × Gemini | Tesseract: **0,58 s** por foto (mediana), em CPU e sem custo por chamada. PaddleOCR não implementado e Gemini Vision não medido | §6.6, #24 |
-| 8 | Tempo de resposta | Mediana ≤ 10 s no 4G | `PENDENTE` | #16, #80 |
-| 9 | Chamadas ao LLM por resposta | Média ≤ 2 | `PENDENTE` | #16 |
+| 8 | Tempo de resposta | Mediana ≤ 10 s no 4G | **Atingida:** mediana 7,3 s (A) e 7,4 s (B), medida por banda larga, não 4G | §6.4, #16, #80 |
+| 9 | Chamadas ao LLM por resposta | Média ≤ 2 | **Atingida:** 0,88 (A e B); 1,88 (C) | §6.4, #16 |
 | 10 | Avaliação com usuários | Nota média ≥ 4 de 5 | `PENDENTE` | #34 |
 
 ### 6.3 Recall da recuperação
@@ -155,19 +312,49 @@ O repositório opera com **8 workflows** declarados em `.github/workflows/` (`IM
 | Versão da base | Teste (30) | Validação (25) | Cego (16) |
 |---|---|---|---|
 | v1: modelo padrão do ChromaDB, em inglês | 13,3% | — | — |
-| v2: modelo multilíngue, trechos de 500 caracteres, busca híbrida | 53,3% | 28,0% | `PENDENTE` |
-| v3: `multilingual-e5-base`, BM25, roteamento por tema (configuração da VM, sem reranker) | `PENDENTE` | 64,0% | `PENDENTE` |
-| v3 com reranker (não implantada, por latência) | `PENDENTE` | 68,0% | `PENDENTE` |
+| v2: modelo multilíngue, trechos de 500 caracteres, busca híbrida | 53,3% | 28,0% | — |
+| v3: `multilingual-e5-base`, BM25, roteamento por tema (configuração da VM, sem reranker) | 56,7% | 60,0% | **43,8%** |
+| v3 com reranker (não implantada, por latência) | não medido | 68,0% | não medido |
 
-Fonte: `docs/processo/historico_ml.md`, seções 5.2 a 5.6. O reranker ganha 4 pontos na validação, mas na VM de 2 vCPUs leva o p95 da busca a 4,0 s, perto do timeout de 5 s, por isso ficou desligado.
+Fonte: `docs/processo/historico_ml.md`, seções 5.2 a 5.6, e PR #99 para a linha da v3. Os números da v3 foram medidos depois da correção do modelo de embeddings (#86): o modelo quantizado para VNNI gerava vetores diferentes na CPU da VM, e a v3 passou a usar o modelo sem quantização (`onnx/model.onnx`). O número que vale como estimativa limpa é o do **conjunto cego (43,8%)**, porque parte das regras de roteamento foi escrita conhecendo o teste (#75). O reranker ganha 4 pontos na validação, mas na VM de 2 vCPUs leva o p95 da busca a 4,0 s, perto do timeout de 5 s, por isso ficou desligado.
 
 ### 6.4 Benchmark do verificador (A × B × C)
 
-`PENDENTE` (#16). Configurações: A sem verificador, B por regras, C por LLM. Regra de decisão aprovada no ADR-005: C só fica se ganhar pelo menos 5 pontos de fidelidade sobre B com no máximo 3 s a mais.
+Configurações: A sem verificador, B por regras, C por LLM. Regra de decisão aprovada no ADR-005: C só fica se ganhar pelo menos 5 pontos de fidelidade sobre B com no máximo 3 s a mais.
+
+**Rodada oficial de 05/12** (`mlops/experiments/results/verificador_20261205/`): API na VM, `gemini-3.8-flash`, prompt v1.1, base v3 sem reranker, 50 perguntas do teste, 1 repetição.
+
+| Config. | Mediana do tempo | Chamadas ao LLM | Acerto | Fidelidade | Recusa correta |
+|---|---|---|---|---|---|
+| A (sem verificador) | 7,3 s | 0,88 | 55,0% | 83,1% | 100% (5/5) |
+| B (verificador por regras) | 7,4 s | 0,88 | 55,0% | 78,1% | 100% (5/5) |
+| C (verificador por LLM) | 13,1 s | 1,88 | não corrigido | não corrigido | — |
+
+- **Decisão: C rejeitado pela latência.** C fica 5,7 s acima de B, acima do limite de 3 s; pela regra do ADR-005, nenhum ganho de fidelidade compensaria. Por isso as respostas de C não foram corrigidas.
+- **B não melhorou a fidelidade em relação a A** (78,1% × 83,1%). Com 27 respostas avaliadas por configuração, a diferença está dentro da variação esperada; o verificador por regras não trouxe ganho medível.
+- **Correção às cegas:** as respostas de A, B e do LLM puro foram embaralhadas e divididas por pergunta entre os integrantes, sem identificar a configuração (`benchmark/dividir_correcao.py`). Cada corretor recebeu as três versões das mesmas perguntas, para manter o critério.
+- **Cobertura:** 40 das 50 perguntas foram corrigidas (uma das cinco partes não foi entregue a tempo). Como a divisão é por pergunta, as 10 que faltam saem igualmente de todas as configurações, e a comparação continua pareada. Fidelidade é calculada só nas respostas com trechos citados (27 de 40).
 
 ### 6.5 LLM puro × RAG
 
-`PENDENTE` (#17, depende do modo `llm_puro` na API, #53).
+**Rodada oficial de 05/12** (`mlops/experiments/results/rag_vs_llm_puro_20261205/`): mesmas 50 perguntas, mesmo modelo e prompt, com a busca desligada (`modo_execucao = llm_puro`). Correção às cegas junto com A e B (§6.4), 40 perguntas.
+
+**Resultado: a meta não foi atingida.** O LLM puro acertou 75,0% e o RAG (config. A) 55,0%, uma diferença de −20 pontos contra a meta de +15.
+
+| Categoria | RAG (A) | LLM puro | O que explica a diferença |
+|---|---|---|---|
+| A, F (Guia, OMS) | 9/11 | 9/11 | empate |
+| B (normas de rotulagem) | 5/8 | 8/8 | falha da busca: o trecho certo (ex.: Anexo XV da IN 75) não veio no top 3 |
+| C (cálculo do ALTO EM) | 0/6 | 5/6 | os valores estavam só no texto da pergunta; o sistema **não deixa o LLM calcular** e pede dados confirmados, enquanto o LLM puro fez a conta sozinho |
+| D (comparação) | 0/5 | 0/5 | mesmo motivo: nenhum dos dois comparou sem dados confirmados |
+| E (alergênicos) | 3/5 | 5/5 | falha da busca |
+| G (fora do escopo) | 5/5 | 3/5 | o LLM puro respondeu, por exemplo, quem ganhou a Copa de 2002 |
+
+Leitura:
+
+- **Sem as categorias C e D o LLM puro ainda fica à frente** (86% × 76%). O limite do RAG aqui é a busca, coerente com o recall de 43,8% no conjunto cego (§6.3): quando o trecho certo não vem, o sistema responde que não há evidência em vez de usar o que o modelo já sabe.
+- **O RAG compra segurança, não acerto:** 100% de recusa correta contra 60%; 83% das afirmações sustentadas pelos trechos citados contra nenhuma fonte no LLM puro; e nenhum número calculado pelo LLM.
+- **Limitação do benchmark:** as perguntas C e D enviam os valores só no texto. O caminho real do sistema (valores confirmados pelo usuário em `confirmed_data` e `comparison_data`, calculados pelo código) não foi exercitado por essa rodada; ele é coberto pelos testes automáticos do cálculo do ALTO EM (PR #31).
 
 ### 6.6 Extração do rótulo (OCR)
 
@@ -232,6 +419,7 @@ O conjunto de teste foi escrito antes do sistema. Ao conferir o gabarito nas fon
 4. **A qualidade do dado decide.** Uma tabela embaralhada na extração do PDF faria o sistema citar um limite errado.
 5. **O LLM explica, o código calcula.**
 6. **Com poucos dados, todo número é uma estimativa.**
+7. **O RAG compra segurança, não acerto automático.** Com a busca em 44% de recall, o LLM puro acertou mais; o RAG recusou melhor, citou fonte e não inventou números. O ganho de acerto depende da busca encontrar o trecho certo.
 
 ---
 
@@ -244,7 +432,10 @@ O conjunto de teste foi escrito antes do sistema. Ao conferir o gabarito nas fon
 - **Região da VM:** a VM está nos EUA (`northcentralus`), e não no Brasil como previa o ADR-009, por reaproveitar a máquina do Desafio 1. Como o sistema não armazena fotos nem dados de saúde, o impacto para a LGPD é pequeno.
 - **Reranker desligado em produção:** ganha 4 pontos de recall, mas não cabe no orçamento de latência da VM de 2 vCPUs.
 - **Agente de comparação descritivo:** compara os valores, mas não aplica os limites do ALTO EM. O gabarito das perguntas de comparação espera essa indicação.
-- **Modelo quantizado VNNI em CPU sem `avx512_vnni` (`#86`):** conferência na VM de staging confirmou `AMD EPYC 7763` (`SEM avx512_vnni` e `SEM avx512f`); como `backend/chroma_client.py` prioriza `onnx/model_qint8_avx512_vnni.onnx`, há desalinhamento de vetores até a troca para `onnx/model.onnx` (~1,1 GB, compatível com os `12 GB` de disco e `2,3 GiB` de RAM livres na VM) e reindexação (`FORCE_REINDEX=1`) antes de fechar `#34`.
+- **Modelo quantizado VNNI em CPU sem `avx512_vnni` (#86, resolvido no #99):** a VM (`AMD EPYC 7763`, sem `avx512_vnni`) gerava vetores diferentes com o modelo quantizado. A base passou a usar `onnx/model.onnx`, registrado nos metadados da coleção, e foi reindexada na VM em 05/12. Os números de recall da §6.3 já são posteriores à correção.
+- **RAG abaixo do LLM puro em acerto (§6.5):** a busca ainda perde o trecho certo em parte das perguntas de normas e alergênicos. Próximo passo: melhorar a recuperação medindo só na validação e no cego, e incluir no benchmark perguntas C e D com dados confirmados, para medir o caminho real do cálculo.
+- **Correção parcial:** 40 das 50 perguntas corrigidas, uma repetição por configuração.
+- **Cobertura parcial da SBD e lacunas editoriais da TACO (R4):** a diretriz da SBD permanece como `pendente_conferencia` em `fontes_documentos` (`010_conferencia_fontes.sql`), com cobertura menor (`75` trechos na `v3`) que o Guia e as normas da ANVISA; já a TACO 4ª ed. não possui colunas de açúcares totais/adicionados e traz inconsistência editorial nos ácidos graxos do código `368` (*maminha grelhada*, mantido como `saturados_g = NULL` na migração `012`).
 - **Aplicação frontend e telemetria isolada do OCR (`PENDENTE`):** o pipeline CI/CD do frontend (`#81`) aguarda o código React/Vite (`#48`, `#59`) e o secret `AZURE_STATIC_WEB_APPS_API_TOKEN`; no backend, o retorno antecipado de `image_base64` (pré-confirmação do usuário) ainda não grava registro próprio em `metricas_requisicao` (`#7`).
 - **OCR muito abaixo da meta:** o Tesseract acertou 6,6% dos campos e encontrou 13% dos alergênicos nas 19 fotos (§6.6). O fluxo depende da confirmação do usuário. PaddleOCR e Gemini Vision não foram medidos, e faltam fotos das faixas P01–P03 e P07–P09.
-- `PENDENTE`: LLM puro × RAG (#17).
+- **Aplicação (Carlos, `PENDENTE`):** a resposta do OCR (`ExtractedOCRData`) só traz nome do produto e valores por 100 g; alergênicos e avisos de consistência não são devolvidos, e o usuário os informa na confirmação. Além disso, a leitura da foto antes da confirmação não grava registro próprio em `metricas_requisicao` (#7).

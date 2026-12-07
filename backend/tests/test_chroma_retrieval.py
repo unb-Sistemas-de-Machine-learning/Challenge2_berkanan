@@ -90,6 +90,77 @@ class TestChromaRetrievalHelpers(unittest.TestCase):
         for _, snippet in chunks[1:]:
             self.assertIn("LISTA DE ALIMENTOS COM VEDACAO DE ROTULAGEM FRONTAL.", snippet)
 
+    def test_onnx_embedder_candidates_exclude_vnni_and_prefer_fp32(self) -> None:
+        candidates = chroma_client._select_onnx_embedder_candidates("intfloat/multilingual-e5-base")
+        self.assertEqual(candidates[0], "onnx/model.onnx")
+        self.assertNotIn("onnx/model_qint8_avx512_vnni.onnx", candidates)
+
+    def test_collection_creation_records_embedding_file_metadata(self) -> None:
+        captured: dict[str, object] = {}
+
+        class _DummyClient:
+            def get_collection(self, name: str) -> object:
+                raise RuntimeError("not found")
+
+            def create_collection(self, name: str, metadata: dict[str, str]) -> object:
+                captured["name"] = name
+                captured["metadata"] = metadata
+                return {"name": name, "metadata": metadata}
+
+        chroma_client._EMBEDDER_ARTIFACT_CACHE[chroma_client.EMBEDDING_MODEL] = "onnx/model.onnx"
+        chroma_client._get_or_create_collection_safe(_DummyClient(), "col_teste_v3")
+        meta = captured["metadata"]
+        assert isinstance(meta, dict)
+        self.assertEqual(meta["embedding_model"], chroma_client.EMBEDDING_MODEL)
+        self.assertEqual(meta["embedding_file"], "onnx/model.onnx")
+
+    def test_single_vs_batch_embedding_cosine_similarity_ge_0999(self) -> None:
+        """Issue #86: o mesmo texto isolado e dentro de lote de 64 (com padding) deve ter cos >= 0,999."""
+        chroma_client._EMBEDDER_CACHE.clear()
+        chroma_client._EMBEDDER_ARTIFACT_CACHE.clear()
+
+        probes = [
+            "ALERGICOS: CONTEM LEITE, TRIGO E DERIVADOS DE SOJA.",
+            "A rotulagem nutricional frontal deve indicar alto teor de acucares adicionados, gorduras saturadas e sodio.",
+            "Prefira sempre alimentos in natura ou minimamente processados e preparacoes culinarias a alimentos ultraprocessados.",
+            "WHO recommends reducing sodium intake to <2 g/day sodium (5 g/day salt) in adults to reduce blood pressure.",
+            "CONTEM LACTOSE deve ser declarado quando a quantidade for superior a 100 mg por 100 g ou 100 ml do alimento.",
+            (
+                "[IN 75/2020 - Anexo XV] ANEXO XV LIMITES DE ACUCARES ADICIONADOS, GORDURAS SATURADAS E SODIO "
+                "PARA FINS DE DECLARACAO DA ROTULAGEM NUTRICIONAL FRONTAL. Solidos: acucares adicionados >= 15 g "
+                "por 100 g; gorduras saturadas >= 6 g por 100 g; sodio >= 600 mg por 100 g. Liquidos: acucares "
+                "adicionados >= 7,5 g por 100 ml; gorduras saturadas >= 3 g por 100 ml; sodio >= 300 mg por 100 ml."
+            ),
+        ]
+
+        single_probe = chroma_client.embed_texts([probes[0]], is_query=False)
+        if not single_probe:
+            self.skipTest("Motor de embeddings (onnxruntime/sentence_transformers) indisponivel neste ambiente.")
+
+        # Monta um lote de 64 textos de comprimentos muito distintos para forçar padding máximo até 512 tokens
+        padding_fillers = [
+            ("Texto regulatorio extenso sobre composicao nutricional e rotulagem de alimentos embalados. " * ((i % 9) + 1)).strip()
+            for i in range(64 - len(probes))
+        ]
+        batch_64 = probes + padding_fillers
+        self.assertEqual(len(batch_64), 64)
+
+        batch_vecs = chroma_client.embed_texts(batch_64, is_query=False)
+        assert batch_vecs is not None
+        self.assertEqual(len(batch_vecs), 64)
+
+        for idx, text in enumerate(probes):
+            solo = chroma_client.embed_texts([text], is_query=False)
+            assert solo is not None
+            v_solo = solo[0]
+            v_batch = batch_vecs[idx]
+            cos_sim = sum(a * b for a, b in zip(v_solo, v_batch, strict=True))
+            self.assertGreaterEqual(
+                cos_sim,
+                0.999,
+                msg=f"Desalinhamento solo x lote no texto {idx}: cos={cos_sim:.6f}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

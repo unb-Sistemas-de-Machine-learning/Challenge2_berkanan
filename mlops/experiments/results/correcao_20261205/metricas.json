@@ -1,0 +1,69 @@
+{
+  "configs": {
+    "A": {
+      "config": "A",
+      "n_responses": 50,
+      "accuracy_pct": 55.0,
+      "fidelity_pct": 83.05,
+      "refusal_pct": 100.0,
+      "median_latency_s": 7.271,
+      "avg_llm_calls": 0.88,
+      "n_graded_accuracy": 40,
+      "n_graded_fidelity": 27,
+      "n_graded_refusal": 5
+    },
+    "A-LLM_PURO": {
+      "config": "A-LLM_PURO",
+      "n_responses": 50,
+      "accuracy_pct": 75.0,
+      "fidelity_pct": 0.0,
+      "refusal_pct": 60.0,
+      "median_latency_s": 7.608,
+      "avg_llm_calls": 0.88,
+      "n_graded_accuracy": 40,
+      "n_graded_fidelity": 9,
+      "n_graded_refusal": 5
+    },
+    "B": {
+      "config": "B",
+      "n_responses": 50,
+      "accuracy_pct": 55.0,
+      "fidelity_pct": 78.12,
+      "refusal_pct": 100.0,
+      "median_latency_s": 7.361,
+      "avg_llm_calls": 0.88,
+      "n_graded_accuracy": 40,
+      "n_graded_fidelity": 27,
+      "n_graded_refusal": 5
+    },
+    "C": {
+      "config": "C",
+      "n_responses": 50,
+      "accuracy_pct": null,
+      "fidelity_pct": null,
+      "refusal_pct": 100.0,
+      "median_latency_s": 13.083,
+      "avg_llm_calls": 1.88,
+      "n_graded_accuracy": 0,
+      "n_graded_fidelity": 0,
+      "n_graded_refusal": 3
+    }
+  },
+  "verifier_decision": {
+    "decision": "SEM_DADOS",
+    "reason": "Faltam fidelidade ou latência de B ou C."
+  },
+  "targets": {
+    "fidelity_pct": 90.0,
+    "refusal_pct": 90.0,
+    "median_latency_s": 10.0,
+    "avg_llm_calls": 2.0
+  },
+  "rag_vs_llm_puro": {
+    "A": {
+      "decision": "NAO_ATINGE_META",
+      "accuracy_gain_pp": -20.0,
+      "reason": "Acerto do RAG 55.0% contra 75.0% do LLM puro (ganho de -20.0 pp; meta >= 15.0 pp)."
+    }
+  }
+}

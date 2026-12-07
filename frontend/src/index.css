@@ -1,0 +1,120 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --background: hsl(160 20% 97%);
+  --foreground: hsl(165 24% 14%);
+  --surface: hsl(160 24% 99.5%);
+  --surface-muted: hsl(160 19% 93%);
+  --border: hsl(163 13% 82%);
+  --primary: hsl(174 72% 27%);
+  --primary-foreground: hsl(0 0% 100%);
+  --muted-foreground: hsl(165 12% 35%);
+  --danger: hsl(0 72% 37%);
+  --danger-bg: hsl(0 75% 95%);
+  --warning: hsl(36 90% 27%);
+  --warning-bg: hsl(43 100% 93%);
+  --warning-border: hsl(40 72% 68%);
+  --success: hsl(145 62% 27%);
+  --success-bg: hsl(140 44% 93%);
+  --info: hsl(244 48% 39%);
+  --info-bg: hsl(245 82% 96%);
+  --focus-ring: hsl(174 72% 27%);
+  --focus-ring-soft: hsl(174 72% 27% / 25%);
+  --primary-soft: hsl(170 34% 89%);
+  --shadow: 0 1px 2px hsl(165 24% 14% / 5%), 0 12px 32px hsl(165 24% 14% / 7%);
+
+  --bg: var(--background);
+  --bg-accent: var(--surface-muted);
+  --surface-2: var(--surface-muted);
+  --ink: var(--foreground);
+  --muted: var(--muted-foreground);
+  --faint: var(--muted-foreground);
+  --line: var(--border);
+  --accent: var(--primary);
+  --accent-soft: var(--primary-soft);
+  --glow: hsl(174 72% 27% / 18%);
+  --real: var(--success);
+  --real-bg: var(--success-bg);
+  --fake: var(--danger);
+  --fake-bg: var(--danger-bg);
+  --partial: var(--warning);
+  --partial-bg: var(--warning-bg);
+  --inconclusive: var(--info);
+  --inconclusive-bg: var(--info-bg);
+  --saudavel: var(--success);
+  --saudavel-bg: var(--success-bg);
+  --atencao: var(--warning);
+  --atencao-bg: var(--warning-bg);
+  --evitar: var(--danger);
+  --evitar-bg: var(--danger-bg);
+  --erro: var(--danger);
+  --erro-bg: var(--danger-bg);
+}
+
+.dark {
+  color-scheme: dark;
+  --background: hsl(220 20% 10%);
+  --foreground: hsl(210 20% 93%);
+  --surface: hsl(220 18% 14%);
+  --surface-muted: hsl(218 17% 19%);
+  --border: hsl(215 14% 31%);
+  --primary: hsl(172 55% 62%);
+  --primary-foreground: hsl(220 20% 10%);
+  --muted-foreground: hsl(213 13% 74%);
+  --danger: hsl(0 88% 78%);
+  --danger-bg: hsl(0 34% 21%);
+  --warning: hsl(42 91% 73%);
+  --warning-bg: hsl(38 37% 21%);
+  --warning-border: hsl(39 44% 43%);
+  --success: hsl(145 58% 72%);
+  --success-bg: hsl(145 31% 20%);
+  --info: hsl(242 88% 82%);
+  --info-bg: hsl(243 31% 23%);
+  --focus-ring: hsl(172 65% 72%);
+  --focus-ring-soft: hsl(172 65% 72% / 28%);
+  --primary-soft: hsl(172 34% 23%);
+  --shadow: 0 1px 2px hsl(0 0% 0% / 30%), 0 18px 40px hsl(0 0% 0% / 24%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+textarea,
+input,
+button,
+select {
+  font: inherit;
+}
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring-soft);
+}
+
+.berkanan-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.berkanan-scroll::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}

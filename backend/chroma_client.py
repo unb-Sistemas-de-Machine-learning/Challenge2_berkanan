@@ -67,6 +67,7 @@ ENABLE_CROSS_ENCODER = os.getenv("ENABLE_CROSS_ENCODER", "true").strip().lower()
 BASE_URL = f"http://{CHROMA_HOST}:{CHROMA_PORT}"
 
 _EMBEDDER_CACHE: dict[str, Any] = {}
+_EMBEDDER_ARTIFACT_CACHE: dict[str, str] = {}
 _RERANKER_CACHE: dict[str, Any] = {}
 _COLLECTION_INDEX_CACHE: dict[str, tuple[int, dict[str, Any]]] = {}
 
@@ -304,6 +305,36 @@ def _format_for_model(texts: list[str], model_name: str, is_query: bool) -> list
     return texts
 
 
+def _cpu_has_avx512_vnni() -> bool:
+    """Verifica em `/proc/cpuinfo` se a CPU suporta a instrução `avx512_vnni`."""
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.lower().startswith("flags") and "avx512_vnni" in line.split():
+                    return True
+    except OSError:
+        pass
+    return False
+
+
+def _select_onnx_embedder_candidates(repo_id: str) -> tuple[str, ...]:
+    """Retorna os artefatos ONNX elegíveis para embeddings (Issue #86).
+
+    Usa sempre `onnx/model.onnx` (FP32 sem quantização) como primeira opção em qualquer
+    processador, nunca `onnx/model_qint8_avx512_vnni.onnx`:
+    - Em CPUs sem `avx512_vnni` (ex.: AMD EPYC 7763 da VM Azure e AMD Ryzen 5 5500U),
+      o modelo `qint8_avx512_vnni` sofre saturação em int8 e muda conforme o padding
+      do lote (similaridade 0,92–0,98 entre texto isolado e lote de 64), degradando o recall.
+    - Fixar `onnx/model.onnx` garante o mesmo espaço vetorial exato (similaridade 1,000
+      isolado × lote) na ingestão e na busca em todas as máquinas.
+    """
+    _ = repo_id
+    return (
+        "onnx/model.onnx",
+        "onnx/model_O4.onnx",
+    )
+
+
 def _get_onnx_embedder(model_name: str) -> tuple[Any, Any] | None:
     if model_name in _EMBEDDER_CACHE:
         return _EMBEDDER_CACHE[model_name]
@@ -327,29 +358,18 @@ def _get_onnx_embedder(model_name: str) -> tuple[Any, Any] | None:
         if tok_path is None:
             return None
 
-        # Para modelos e5-base (~1,1 GB em FP32), prioriza versão quantizada int8 (278 MB) para caber em 4 GB RAM
-        if "e5-base" in repo_id.lower():
-            onnx_candidates = (
-                "onnx/model_qint8_avx512_vnni.onnx",
-                "onnx/model_O4.onnx",
-                "onnx/model.onnx",
-            )
-        else:
-            onnx_candidates = (
-                "onnx/model.onnx",
-                "onnx/model_O4.onnx",
-                "onnx/model_quint8_avx2.onnx",
-                "onnx/model_qint8_avx512_vnni.onnx",
-            )
+        onnx_candidates = _select_onnx_embedder_candidates(repo_id)
 
         onnx_path: str | None = None
+        loaded_candidate: str | None = None
         for candidate in onnx_candidates:
             try:
                 onnx_path = hf_hub_download(repo_id=repo_id, filename=candidate)
+                loaded_candidate = candidate
                 break
             except Exception:
                 continue
-        if onnx_path is None:
+        if onnx_path is None or loaded_candidate is None:
             return None
 
         tokenizer = Tokenizer.from_file(tok_path)
@@ -364,6 +384,8 @@ def _get_onnx_embedder(model_name: str) -> tuple[Any, Any] | None:
 
         sess = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
         _EMBEDDER_CACHE[model_name] = (tokenizer, sess)
+        _EMBEDDER_ARTIFACT_CACHE[model_name] = loaded_candidate
+        logger.info("Embedder ONNX carregado para %s: %s", model_name, loaded_candidate)
         return tokenizer, sess
     except Exception as exc:
         logger.debug("Embedder ONNX indisponível para %s: %s", model_name, exc)
@@ -390,13 +412,13 @@ def _get_onnx_reranker(model_name: str | None = None) -> tuple[Any, Any] | None:
         if tok_path is None:
             return None
 
+        reranker_candidates: list[str] = ["onnx/model_quint8_avx2.onnx"]
+        if _cpu_has_avx512_vnni():
+            reranker_candidates.append("onnx/model_qint8_avx512_vnni.onnx")
+        reranker_candidates.extend(["onnx/model_O4.onnx", "onnx/model.onnx"])
+
         onnx_path: str | None = None
-        for cand in (
-            "onnx/model_quint8_avx2.onnx",
-            "onnx/model_qint8_avx512_vnni.onnx",
-            "onnx/model_O4.onnx",
-            "onnx/model.onnx",
-        ):
+        for cand in reranker_candidates:
             try:
                 onnx_path = hf_hub_download(repo_id=target, filename=cand)
                 break
@@ -505,12 +527,23 @@ def embed_texts(
         st_key = f"st::{target_model}"
         if st_key not in _EMBEDDER_CACHE:
             _EMBEDDER_CACHE[st_key] = SentenceTransformer(target_model)
+            logger.info("Embedder SentenceTransformer carregado para %s (FP32)", target_model)
+        _EMBEDDER_ARTIFACT_CACHE[target_model] = "sentence_transformers"
         st_model = _EMBEDDER_CACHE[st_key]
         vecs = st_model.encode(formatted, normalize_embeddings=True)
         return [v.tolist() for v in vecs]
     except Exception as exc:
         logger.debug("SentenceTransformer indisponível: %s", exc)
         return None
+
+
+def resolve_embedding_artifact(model_name: str | None = None) -> str:
+    """Retorna o nome do arquivo/artefato de modelo usado nos embeddings (ex.: `onnx/model.onnx`)."""
+    target = model_name or EMBEDDING_MODEL
+    if target not in _EMBEDDER_ARTIFACT_CACHE:
+        if _get_onnx_embedder(target) is None:
+            embed_texts(["aquecimento"], model_name=target, is_query=True)
+    return _EMBEDDER_ARTIFACT_CACHE.get(target, "onnx/model.onnx")
 
 
 def _http_request(
@@ -557,6 +590,7 @@ def check_chroma_connection() -> dict[str, Any]:
                 "collections": collections,
                 "active_collection": CHROMA_COLLECTION,
                 "embedding_model": EMBEDDING_MODEL,
+                "embedding_file": _EMBEDDER_ARTIFACT_CACHE.get(EMBEDDING_MODEL, "onnx/model.onnx"),
                 "reranker_model": RERANKER_MODEL if ENABLE_CROSS_ENCODER else "disabled",
                 "connected": True,
             }
@@ -587,6 +621,7 @@ def check_chroma_connection() -> dict[str, Any]:
         "collections": col_names,
         "active_collection": CHROMA_COLLECTION,
         "embedding_model": EMBEDDING_MODEL,
+        "embedding_file": _EMBEDDER_ARTIFACT_CACHE.get(EMBEDDING_MODEL, "onnx/model.onnx"),
         "reranker_model": RERANKER_MODEL if ENABLE_CROSS_ENCODER else "disabled",
         "connected": True,
     }
@@ -596,23 +631,20 @@ def _get_or_create_collection_safe(client: Any, col_name: str) -> Any:
     try:
         return client.get_collection(name=col_name)
     except Exception:
+        embedding_file = resolve_embedding_artifact(EMBEDDING_MODEL)
+        col_metadata = {
+            "hnsw:space": "cosine",
+            "embedding_model": EMBEDDING_MODEL,
+            "embedding_file": embedding_file,
+            "description": "Feature Store Vetorial",
+        }
         try:
-            return client.create_collection(
-                name=col_name,
-                metadata={
-                    "hnsw:space": "cosine",
-                    "embedding_model": EMBEDDING_MODEL,
-                    "description": "Feature Store Vetorial",
-                },
-            )
+            return client.create_collection(name=col_name, metadata=col_metadata)
         except Exception:
             _http_request(
                 "/api/v1/collections",
                 method="POST",
-                payload={
-                    "name": col_name,
-                    "metadata": {"hnsw:space": "cosine", "description": "Feature Store Vetorial"},
-                },
+                payload={"name": col_name, "metadata": col_metadata},
             )
             return client.get_collection(name=col_name)
 
@@ -751,6 +783,17 @@ def query_knowledge_base(
         index = _get_cached_collection_index(col, col_name)
 
         q_vecs = embed_texts([query], is_query=True)
+        col_meta = getattr(col, "metadata", None) or {}
+        indexed_file = col_meta.get("embedding_file")
+        active_file = _EMBEDDER_ARTIFACT_CACHE.get(EMBEDDING_MODEL)
+        if indexed_file and active_file and indexed_file != active_file:
+            logger.warning(
+                "Coleção %s foi indexada com '%s', mas a busca está usando '%s' (%s). Reindexe a coleção.",
+                col_name,
+                indexed_file,
+                active_file,
+                EMBEDDING_MODEL,
+            )
         total_docs = len(index["records"]) if index else max(n_results * 20, 60)
         candidate_k = max(n_results * 20, min(total_docs, 1500)) if total_docs > 0 else max(n_results * 20, 60)
 

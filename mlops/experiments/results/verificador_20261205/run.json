@@ -1,0 +1,55 @@
+{
+  "experiment_id": "verificador_20261205",
+  "started_at_utc": "2026-12-05T13:15:30.236766+00:00",
+  "git_commit": "c11eb7ffd5a36dac67424b4e40a4f494e88b99c3",
+  "manifest_status": "PARTIAL_INTEGRATION_STAGING_READY",
+  "official": true,
+  "api": "https://berkanan-challenge-2.duckdns.org",
+  "llm_model": "gemini-3.8-flash",
+  "prompts": {
+    "nutritional_agent": [
+      {
+        "arquivo": "nutritional_agent_v1.0.yaml",
+        "prompt_id": "nutritional_agent",
+        "version": "v1.0",
+        "status": "EM_BENCHMARK"
+      },
+      {
+        "arquivo": "nutritional_agent_v1.1.yaml",
+        "prompt_id": "nutritional_agent",
+        "version": "v1.1",
+        "status": "PROPOSTO"
+      }
+    ],
+    "verifier_agent_llm": [
+      {
+        "arquivo": "verifier_agent_llm_v1.0.yaml",
+        "prompt_id": "verifier_agent_llm",
+        "version": "v1.0",
+        "status": "EM_BENCHMARK"
+      }
+    ]
+  },
+  "configs": {
+    "A": {
+      "enable_verifier": false
+    },
+    "B": {
+      "enable_verifier": true,
+      "verifier_mode": "rules"
+    },
+    "C": {
+      "enable_verifier": true,
+      "verifier_mode": "llm"
+    }
+  },
+  "modos": [
+    "rag"
+  ],
+  "reps": 1,
+  "testset": "testset/conjunto_de_teste.csv",
+  "n_questions": 50,
+  "finished_at_utc": "2026-12-05T13:38:48.034165+00:00",
+  "n_errors": 0,
+  "n_sem_llm": 0
+}

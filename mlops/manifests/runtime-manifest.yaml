@@ -2,7 +2,7 @@ schema_version: "1.0"
 manifest_type: "mlops_runtime_configuration"
 project: "Challenge 2 Berkanan"
 maintained_by: "Equipe Berkanan (R1 a R7 — Governança MLOps R7)"
-last_updated: "2026-11-25"
+last_updated: "2026-12-04"
 
 configuration:
   config_id: "cfg-main-staging-ready-2026-11-25"
@@ -53,7 +53,7 @@ prompts:
 knowledge_base_rag:
   vector_store: "chromadb"
   index_version: "base_conhecimento_v3"
-  index_status: "indexed_in_chromadb (1208 trechos contextuais 800/150 em base_conhecimento_v3 com intfloat/multilingual-e5-base, BM25/IDF + RRF, roteamento generico por tema revisado, glossario PT->EN para OMS e cross-encoder opcional mmarco-mMiniLMv2; Recall@3 na validacao = 68,0% com cross-encoder [p95 2,42s em 8 CPUs / 4,01s em 2 vCPUs] e 64,0% sem cross-encoder [p95 0,61s em 2 vCPUs, padrao na VM Azure], vs 28,0% da v2)"
+  index_status: "indexed_in_chromadb (1208 trechos contextuais 800/150 em base_conhecimento_v3 com intfloat/multilingual-e5-base via onnx/model.onnx sem quantizacao VNNI [issue #86], BM25/IDF + RRF, roteamento generico por tema revisado, glossario PT->EN para OMS e cross-encoder opcional mmarco-mMiniLMv2; padrao ENABLE_CROSS_ENCODER=false na VM Azure)"
   embedding_provider: "huggingface"
   embedding_model_name: "intfloat/multilingual-e5-base"
   reranker_model_name: "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
